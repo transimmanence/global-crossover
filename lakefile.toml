@@ -1,0 +1,52 @@
+name = "tf-global-crossover"
+version = "0.0.1"
+allowNonModules = true
+
+keywords = ["math"]
+defaultTargets = ["TfGlobalCrossover"]
+
+[leanOptions]
+pp.unicode.fun = true # pretty-prints `fun a ↦ b`
+relaxedAutoImplicit = false
+weak.linter.mathlibStandardSet = true
+maxSynthPendingDepth = 3
+maxHeartbeats = 4000000
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+git = "https://github.com/leanprover-community/mathlib4.git"
+rev = "fc4f59e577feb1a4956671bc04ac18aaaf8cd842"
+
+[[require]]
+name = "Nyll"
+git = "https://github.com/n-yamaguchi-0729/ClassFieldTheory.git"
+rev = "fc644f42dade5bdc7157fc3ef2eef4dbf2d6a565"
+
+[[lean_lib]]
+name = "TfGlobalCrossover"
+
+[[lean_lib]]
+name = "Formalism"
+srcDir = "RiemannHypothesis/src"
+leanOptions = { linter.all = false }
+
+[[lean_lib]]
+name = "Lemmata"
+srcDir = "RiemannHypothesis/src"
+leanOptions = { linter.all = false }
+
+[[lean_lib]]
+name = "Development"
+srcDir = "RiemannHypothesis/src"
+leanOptions = { linter.all = false }
+
+[[lean_lib]]
+name = "ReciprocityTheory"
+srcDir = "RiemannHypothesis/src"
+leanOptions = { linter.all = false }
+
+[[lean_lib]]
+name = "GroundTheory"
+srcDir = "RiemannHypothesis/src"
+leanOptions = { linter.all = false }
