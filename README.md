@@ -402,9 +402,10 @@ The Hodge–Tate examples are exposed as `HodgeTate.annihilatorCrossover` and
 
 ### Transimmanence Level 0 bridge
 
-- `AppendixAF.lean` — copy of the standalone `af-tf-to-mltt.lean` from TF;
-  the constructive Level 0 syntax, its finite discharge calculus, and the
-  representational-closure metatheory.
+- `AppendixAF.lean` and `AppendixAF/` — the constructive Level 0 syntax, its
+  finite discharge calculus, and the representational-closure metatheory,
+  split into topical submodules under `AppendixAF/`; `AppendixAF.lean` is the
+  umbrella module and preserves the original import path.
 - `TransimmanenceBridge.lean` — instantiates the abstract crossover interfaces
   with Appendix AF: representational closure as a lossy invariant certificate
   and a meta-crossover, uncommitted evaluation as a lossy invariant,

@@ -53,6 +53,21 @@ formalism is designed to preserve.
    `PrimitiveRealizedMediation`, and then as an `AdmissibleCrossover` whose
    aggregation is explicitly classified as lossy by an `AggregationWitness`.
 
+6. **Reciprocal coupled commitments.**  The discrete and continuous sides of a
+   `CoupledCell` project strictly into their shared seam as two
+   `RelationalCrossover _ _ Nat (· < ·)` certificates.  A
+   `HeterogeneousConstraintCrossover` records the symmetric bound
+   `max discWeight contWeight ≤ seam.weight`, so neither side is treated as
+   the hidden substrate of the other.
+
+7. **Delayed-choice separated cells.**  `DelayedChoiceCell` holds two separated
+   local records and one uncommitted relational span.  Both local records
+   project strictly into the composite joint `—_a ∘ —_b`, and
+   `jointMeasure` clicks that composite while leaving both local records
+   definitionally unchanged.  The bridge records the two local-to-composite
+   crossovers and the composite bound
+   `max localAWeight localBWeight ≤ compositeWeight`.
+
 ## What is *not* forced
 
 * `ExactnessCrossover`, `AnnihilatorPairingCrossover`, and
@@ -453,6 +468,141 @@ def syntacticJoint_noTornDualism
     (j : SyntacticJoint) (h : j.rep.hasPoleLeaf = false) : Empty :=
   j.noTornDualism h
 
+/-! ## 4.1 Reciprocal discrete–continuous coupled crossovers
+
+The `CoupledCell` of `AppendixAF` records a discrete side and a continuous side sharing
+one seam.  Both sides are advanced by every action, so the crossover between either side
+and the seam is genuinely two-way: neither domain is the hidden substrate of the other.
+The heterogeneous constraint records the structural requirement that the shared seam
+dominates both side weights. -/
+
+/-- The discrete side projected strictly into the advanced shared seam. -/
+def coupledDiscreteSeamCrossover (cell : CoupledCell) (act : CoupledAction)
+    (hw : CoupledCell.WellFormed cell) :
+    RelationalCrossover CommitmentState GapIndex Nat (· < ·) where
+  left := cell.discreteSide
+  right := (stepCoupled cell act).seam
+  leftInvariant := CommitmentState.gapWeight
+  rightInvariant := GapIndex.weight
+  compatible :=
+    Nat.lt_of_le_of_lt hw.discrete_le_seam (no_unilateral_primacy cell act).1
+
+/-- The continuous side projected strictly into the advanced shared seam. -/
+def coupledContinuousSeamCrossover (cell : CoupledCell) (act : CoupledAction)
+    (hw : CoupledCell.WellFormed cell) :
+    RelationalCrossover CommitmentState GapIndex Nat (· < ·) where
+  left := cell.continuousSide
+  right := (stepCoupled cell act).seam
+  leftInvariant := CommitmentState.gapWeight
+  rightInvariant := GapIndex.weight
+  compatible :=
+    Nat.lt_of_le_of_lt hw.continuous_le_seam (no_unilateral_primacy cell act).1
+
+/-- The heterogeneous constraint behind the coupled crossover: for a well-formed cell,
+the larger side weight is bounded by the shared seam weight. -/
+def coupledConstraintCrossover :
+    HeterogeneousConstraintCrossover CoupledCell CoupledCell Nat where
+  mediateLeft := fun cell =>
+    max cell.discreteSide.gapWeight cell.continuousSide.gapWeight
+  mediateRight := fun cell => cell.seam.weight
+  admissible := fun left right => left = right ∧ CoupledCell.WellFormed left
+  preservesConstraint := by
+    intro left right h
+    rcases h with ⟨rfl, hw⟩
+    exact CoupledCell.max_weights_le_seam left hw
+
+/-- The same constraint across a reciprocal action: the starting maximum side weight is
+still dominated by the advanced seam weight. -/
+def coupledStepConstraintCrossover (act : CoupledAction) :
+    HeterogeneousConstraintCrossover CoupledCell CoupledCell Nat where
+  mediateLeft := fun cell =>
+    max cell.discreteSide.gapWeight cell.continuousSide.gapWeight
+  mediateRight := fun cell => cell.seam.weight
+  admissible := fun before after =>
+    after = stepCoupled before act ∧ CoupledCell.WellFormed before
+  preservesConstraint := by
+    intro before after h
+    rcases h with ⟨rfl, hw⟩
+    exact Nat.le_of_lt
+      (Nat.lt_of_le_of_lt (CoupledCell.max_weights_le_seam before hw)
+        (no_unilateral_primacy before act).1)
+
+/-- The two coupled projections and the heterogeneous bound, collected in one place. -/
+theorem coupled_reciprocal_crossover_summary
+    (cell : CoupledCell) (act : CoupledAction) (hw : CoupledCell.WellFormed cell) :
+    cell.discreteSide.gapWeight < (stepCoupled cell act).seam.weight ∧
+    cell.continuousSide.gapWeight < (stepCoupled cell act).seam.weight ∧
+    max (stepCoupled cell act).discreteSide.gapWeight
+        (stepCoupled cell act).continuousSide.gapWeight
+      ≤ (stepCoupled cell act).seam.weight := by
+  refine ⟨?_, ?_, ?_⟩
+  · exact Nat.lt_of_le_of_lt hw.discrete_le_seam
+      (no_unilateral_primacy cell act).1
+  · exact Nat.lt_of_le_of_lt hw.continuous_le_seam
+      (no_unilateral_primacy cell act).1
+  · exact CoupledCell.max_weights_le_seam _
+      (stepCoupled_preserves_wellFormed cell act hw)
+
+/-! ## 4.2 Delayed-choice separated local cells
+
+The delayed-choice eraser separates two local records (`—_a` and `—_b`) and leaves their
+relational span uncommitted until a joint probe clicks the composite joint
+`—_a ∘ —_b`.  The crossovers below record that the composite is strictly wider than
+either local clock, while the joint measurement itself preserves both local records. -/
+
+/-- The earlier local record projects strictly into the composite joint. -/
+def delayedChoiceLocalACrossover (cell : DelayedChoiceCell) :
+    RelationalCrossover DistinctionCell GapIndex Nat (· < ·) where
+  left := cell.localA
+  right := cell.composite
+  leftInvariant := DistinctionCell.gapWeight
+  rightInvariant := GapIndex.weight
+  compatible := DelayedChoiceCell.localA_gapWeight_lt_composite cell
+
+/-- The later local record projects strictly into the composite joint. -/
+def delayedChoiceLocalBCrossover (cell : DelayedChoiceCell) :
+    RelationalCrossover DistinctionCell GapIndex Nat (· < ·) where
+  left := cell.localB
+  right := cell.composite
+  leftInvariant := DistinctionCell.gapWeight
+  rightInvariant := GapIndex.weight
+  compatible := DelayedChoiceCell.localB_gapWeight_lt_composite cell
+
+/-- The heterogeneous constraint behind the delayed-choice crossover: both local clocks
+are dominated by the composite joint that spans them. -/
+def delayedChoiceConstraintCrossover :
+    HeterogeneousConstraintCrossover DelayedChoiceCell DelayedChoiceCell Nat where
+  mediateLeft := fun cell => max cell.localA.gapWeight cell.localB.gapWeight
+  mediateRight := fun cell => cell.composite.weight
+  admissible := fun left right => left = right
+  preservesConstraint := by
+    intro left right h
+    rcases h with rfl
+    exact Nat.max_le.mpr
+      ⟨Nat.le_of_lt (DelayedChoiceCell.localA_gapWeight_lt_composite left),
+        Nat.le_of_lt (DelayedChoiceCell.localB_gapWeight_lt_composite left)⟩
+
+/-- The two local projections and the composite bound, collected in one place. -/
+theorem delayed_choice_crossover_summary (cell : DelayedChoiceCell) :
+    cell.localA.gapWeight < cell.composite.weight ∧
+    cell.localB.gapWeight < cell.composite.weight ∧
+    max cell.localA.gapWeight cell.localB.gapWeight ≤ cell.composite.weight := by
+  refine ⟨DelayedChoiceCell.localA_gapWeight_lt_composite cell,
+    DelayedChoiceCell.localB_gapWeight_lt_composite cell, ?_⟩
+  exact Nat.max_le.mpr
+    ⟨Nat.le_of_lt (DelayedChoiceCell.localA_gapWeight_lt_composite cell),
+      Nat.le_of_lt (DelayedChoiceCell.localB_gapWeight_lt_composite cell)⟩
+
+/-- Joint measurement preserves both local records while clicking the composite span.
+This is the bridge-level form of `delayed_choice_no_retrocausal_rewrite`. -/
+theorem delayed_choice_joint_measure_preserves_local
+    (sig : CTNSignature) (cell : DelayedChoiceCell) (mode : ProbeMode) :
+    (DelayedChoiceCell.jointMeasure sig cell mode).1.localA = cell.localA ∧
+    (DelayedChoiceCell.jointMeasure sig cell mode).1.localB = cell.localB ∧
+    (DelayedChoiceCell.jointMeasure sig cell mode).1.span =
+      .committed cell.composite :=
+  DelayedChoiceCell.delayed_choice_no_retrocausal_rewrite sig cell mode
+
 /-! ## 5. Chiral polar folding as a primitive realization -/
 
 /-- The finite step count of a polar state. -/
@@ -638,13 +788,14 @@ theorem polarAggregation_is_lossy (s : Nat) (g : GapIndex) :
       W.aggregate = polarAggregation.aggregate :=
   ⟨polarAggregationWitness s g, rfl⟩
 
-/-! ## 6. Summary: the five mappings and their structural boundaries -/
+/-! ## 6. Summary: the principal mappings and their structural boundaries -/
 
 /-- The bridge's instantiations, collected in one place.  The statement
 records that the first two mappings are lossy invariant crossovers, the third
 is an order-valued constraint crossover, the next two are strict relational
-crossovers, and the last is an admissible crossover with a genuinely lossy
-aggregation. -/
+crossovers, the next is the reciprocal coupled-cell bound, and the last is the
+delayed-choice bound that keeps both separated local clocks narrower than the
+composite joint. -/
 theorem transimmanence_bridge_summary :
     HasInformationLoss level0Preservation ∧
     HasInformationLoss uncommittedPreservation ∧
@@ -659,9 +810,20 @@ theorem transimmanence_bridge_summary :
         (syntacticJointRelationalCrossover j).right) ∧
     (∀ (s : Nat) (g : GapIndex),
       (polarAggregationWitness s g).left ≠
-        (polarAggregationWitness s g).right) := by
+        (polarAggregationWitness s g).right) ∧
+    (∀ (cell : CoupledCell) (act : CoupledAction), CoupledCell.WellFormed cell →
+      cell.discreteSide.gapWeight < (stepCoupled cell act).seam.weight ∧
+      cell.continuousSide.gapWeight < (stepCoupled cell act).seam.weight ∧
+      max (stepCoupled cell act).discreteSide.gapWeight
+          (stepCoupled cell act).continuousSide.gapWeight
+        ≤ (stepCoupled cell act).seam.weight) ∧
+    (∀ cell : DelayedChoiceCell,
+      cell.localA.gapWeight < cell.composite.weight ∧
+      cell.localB.gapWeight < cell.composite.weight ∧
+      max cell.localA.gapWeight cell.localB.gapWeight ≤ cell.composite.weight) := by
   refine ⟨level0_hasInformationLoss, uncommitted_hasInformationLoss, ?_,
-    ?_, syntacticJointRelationalCrossover_left_ne_right, ?_⟩
+    ?_, syntacticJointRelationalCrossover_left_ne_right, ?_,
+    coupled_reciprocal_crossover_summary, delayed_choice_crossover_summary⟩
   · intro t₁ t₂ h
     rcases h with ⟨h⟩
     exact info_preservation h
