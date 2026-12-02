@@ -8,12 +8,14 @@ module
 public import TfGlobalCrossover.AppendixAF.Voids
 public import TfGlobalCrossover.AppendixAF.Chiral
 public import TfGlobalCrossover.AppendixAF.Uncommitted
+public import TfGlobalCrossover.AppendixAF.Calling
 public import TfGlobalCrossover.AppendixAF.Gap
 public import TfGlobalCrossover.AppendixAF.Syntax
 public import TfGlobalCrossover.AppendixAF.Involution
 public import TfGlobalCrossover.AppendixAF.Commitment
 public import TfGlobalCrossover.AppendixAF.Discharge
 public import TfGlobalCrossover.AppendixAF.Probe
+public import TfGlobalCrossover.AppendixAF.Resolution
 public import TfGlobalCrossover.AppendixAF.DelayedChoice
 public import TfGlobalCrossover.AppendixAF.Experience
 public import TfGlobalCrossover.AppendixAF.Closure
@@ -182,6 +184,31 @@ example :
 
 example :
     evalUncommitted (.cross (.diff (.diff .tauRoot))) = .tauRoot := rfl
+
+/-- Mediated calling contracts `¬¬` on syntax that carries `—` history. -/
+example : SyntaxCallStep (.mark (.mark (.gap g₁ .tau))) (.mark (.gap g₁ .tau)) :=
+  .callMark (.gap g₁ .tau)
+
+/-- Mediated calling forgets to a genuine uncommitted `Ax` step. -/
+example :
+    UncommittedStep
+      (SyntaxTerm.mark (SyntaxTerm.mark (SyntaxTerm.gap g₁ .tau))).toUncommitted
+      (SyntaxTerm.mark (SyntaxTerm.gap g₁ .tau)).toUncommitted :=
+  SyntaxCallStep.toUncommitted (.callMark (.gap g₁ .tau))
+
+/-- Head-crossing on mediated `¬` matches `◎¬ = ɔ`. -/
+example : (SyntaxTerm.mark (.gap g₁ .tau)).crossingTarget sampleCTN =
+    some (.pole .unmarked) :=
+  SyntaxTerm.crossingTarget_mark sampleCTN (.gap g₁ .tau)
+
+/-- A committed (ratcheted) form has no head calling redex. -/
+example : (ratchet .tau g₁).headOp = none :=
+  (ratchet_committed .tau g₁).headOp_eq_none
+
+/-- The discrete probe's outcome is a genuine TRF resolution. -/
+example : Resolves sampleCTN
+    (probeTension sampleCoupledCell g₃ .discreteParticle) .commit :=
+  probeTension_resolves sampleCTN sampleCoupledCell g₃ .discreteParticle
 
 -- #eval sampleTrace.mediationDepth
 -- #eval polarFold (.fromUnmarked 7)

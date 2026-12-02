@@ -258,30 +258,75 @@ structure IrreducibleTriunion (Rep Ctx : Type) where
   gapConsistent : joint.gap = triunion.joint.gap
 
 /-- **Involution Boundary Condition (`τ ≡ ɔ`):**
-Simultaneous absence of all distinctions (`markCount = 0`) and all Gaps
-(`gapWeight = 0`). This proposition records only numeric facts; the distinction
-and mediation histories themselves remain data in `SyntaxTerm`, `GapIndex`, and
-the `Type`-valued expansion relations. -/
+Simultaneous absence of all articulation: no discrete distinctions (`¬`, `∇`), no
+continuous differentiation (`~`), and no Gaps (`—`).  `isBarePole` is the correct
+gate; `markCount`/`gapWeight` alone ignore `~`, and would therefore wrongly admit a
+live differentiation such as `~τ` (which has `markCount = 0` and `gapWeight = 0`).
+This proposition records only a syntactic fact; the distinction and mediation
+histories themselves remain data in `SyntaxTerm`, `GapIndex`, and the `Type`-valued
+expansion relations. -/
 structure AllAbsent (env : SyntaxTerm) : Prop where
-  marks_zero : env.markCount = 0
-  gaps_zero  : env.gapWeight = 0
+  bare : env.isBarePole = true
+
+/-- Bareness already forces zero discrete marks. -/
+theorem AllAbsent.markCount_zero {env : SyntaxTerm} (h : AllAbsent env) :
+    env.markCount = 0 := by
+  have hb := h.bare
+  cases env <;> simp_all [SyntaxTerm.isBarePole, SyntaxTerm.markCount]
+
+/-- Bareness already forces zero Gap weight. -/
+theorem AllAbsent.gapWeight_zero {env : SyntaxTerm} (h : AllAbsent env) :
+    env.gapWeight = 0 := by
+  have hb := h.bare
+  cases env <;> simp_all [SyntaxTerm.isBarePole, SyntaxTerm.gapWeight]
+
+/-- `AllAbsent` is exactly bareness. -/
+theorem allAbsent_iff_isBarePole {env : SyntaxTerm} :
+    AllAbsent env ↔ env.isBarePole = true :=
+  ⟨fun h => h.bare, fun h => ⟨h⟩⟩
 
 /-- Involution (`τ ≡ ɔ`) is admissible *only* when `AllAbsent env` holds. -/
 inductive InvolutionEquiv (env : SyntaxTerm) : SyntaxTerm → SyntaxTerm → Type where
   | tauToUnmarked : AllAbsent env → InvolutionEquiv env .tau .unmarked
   | unmarkedToTau : AllAbsent env → InvolutionEquiv env .unmarked .tau
 
+/-- Every admissible involutive rewrite certifies that the ambient term is
+articulation-free. -/
+theorem InvolutionEquiv.env_bare {env t₁ t₂ : SyntaxTerm}
+    (h : InvolutionEquiv env t₁ t₂) : env.isBarePole = true := by
+  cases h with
+  | tauToUnmarked ha | unmarkedToTau ha => exact ha.bare
+
 /-- Removing only a subset of distinctions or Gaps does not permit Involution:
 any remaining mark (`0 < env.markCount`) or Gap (`0 < env.gapWeight`) blocks `τ ≡ ɔ`. -/
 def partial_removal_blocks_involution_mark {env : SyntaxTerm}
     (hm : 0 < env.markCount) (h : InvolutionEquiv env .tau .unmarked) : Empty :=
   match h with
-  | .tauToUnmarked ha => False.elim (Nat.ne_of_gt hm ha.marks_zero)
+  | .tauToUnmarked ha => False.elim (Nat.ne_of_gt hm ha.markCount_zero)
 
 def partial_removal_blocks_involution_gap {env : SyntaxTerm}
     (hg : 0 < env.gapWeight) (h : InvolutionEquiv env .tau .unmarked) : Empty :=
   match h with
-  | .tauToUnmarked ha => False.elim (Nat.ne_of_gt hg ha.gaps_zero)
+  | .tauToUnmarked ha => False.elim (Nat.ne_of_gt hg ha.gapWeight_zero)
+
+/-- Any residual articulation—in particular a live `~`—blocks Involution.  This is
+precisely the case the old numeric gate let through, since `~τ` has zero `markCount`
+and zero `gapWeight`. -/
+def partial_removal_blocks_involution_articulation {env : SyntaxTerm}
+    (hb : env.isBarePole = false) (h : InvolutionEquiv env .tau .unmarked) : Empty :=
+  match h with
+  | .tauToUnmarked ha => False.elim (by cases ha.bare.symm.trans hb)
+
+/-- `~τ` is not articulation-free. -/
+theorem diff_tau_not_allAbsent : ¬ AllAbsent (SyntaxTerm.diff .tau) := by
+  intro h
+  have hb := h.bare
+  simp [SyntaxTerm.isBarePole] at hb
+
+/-- Consequently a live differentiation cannot license `τ ≡ ɔ`. -/
+def diff_tau_blocks_involution
+    (h : InvolutionEquiv (SyntaxTerm.diff .tau) .tau .unmarked) : Empty :=
+  partial_removal_blocks_involution_articulation (by rfl) h
 
 theorem involution_blocked_by_mark_gap (a : GapIndex) :
     (SyntaxTerm.mark (.gap a .unmarked)).isBarePole = false := rfl
@@ -291,7 +336,7 @@ weight, so it cannot satisfy the involution boundary `τ ≡ ɔ`. -/
 def nontrivial_expansion_blocks_all_absent
     {t₁ t₂ : SyntaxTerm} (h : Expands t₁ t₂)
     (absent : AllAbsent t₂) : Empty :=
-  False.elim (Nat.ne_of_gt (expands_pos_gapWeight h) absent.gaps_zero)
+  False.elim (Nat.ne_of_gt (expands_pos_gapWeight h) absent.gapWeight_zero)
 
 /-- Non-empty witness form of the central self-reference derivation. -/
 def derive_central_self_ref_nonempty (a b : GapIndex) :
@@ -311,7 +356,7 @@ def star_expansion_blocks_all_absent
   | .more s rest =>
       have hpos : 0 < t₂.gapWeight :=
         Nat.lt_of_lt_of_le (expands_pos_gapWeight s) (info_preservation rest)
-      False.elim (Nat.ne_of_gt hpos absent.gaps_zero)
+      False.elim (Nat.ne_of_gt hpos absent.gapWeight_zero)
 
 
 

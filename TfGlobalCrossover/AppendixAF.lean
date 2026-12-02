@@ -8,12 +8,14 @@ module
 public import TfGlobalCrossover.AppendixAF.Voids
 public import TfGlobalCrossover.AppendixAF.Chiral
 public import TfGlobalCrossover.AppendixAF.Uncommitted
+public import TfGlobalCrossover.AppendixAF.Calling
 public import TfGlobalCrossover.AppendixAF.Gap
 public import TfGlobalCrossover.AppendixAF.Syntax
 public import TfGlobalCrossover.AppendixAF.Involution
 public import TfGlobalCrossover.AppendixAF.Commitment
 public import TfGlobalCrossover.AppendixAF.Discharge
 public import TfGlobalCrossover.AppendixAF.Probe
+public import TfGlobalCrossover.AppendixAF.Resolution
 public import TfGlobalCrossover.AppendixAF.DelayedChoice
 public import TfGlobalCrossover.AppendixAF.Experience
 public import TfGlobalCrossover.AppendixAF.Closure

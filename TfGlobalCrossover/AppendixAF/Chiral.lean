@@ -83,11 +83,15 @@ inductive CrossingTarget (sig : CTNSignature) where
   | pole    : HorizonPole → CrossingTarget sig
   | tauRoot : sig.Nuance → CrossingTarget sig
 
-/-- Calling / idempotent stabilization of each chiral operator (`A1`, `A1-MTF`, `R1`):
-re-asserting an uncommitted operation leaves the operator invariant. -/
-def calling (op : ChiralOp) : ChiralOp := op
+/-! ### Calling is term-level, crossing is operator-level
 
-theorem calling_idempotent (op : ChiralOp) : calling (calling op) = calling op := rfl
+Calling / idempotent stabilization (`A1`, `A1-MTF`, `R1`) is a **term-level**
+contraction (`¬¬ = ¬`, etc.), not a map on `ChiralOp`: a bare operator has no
+redex to contract, so an operator-level `calling : ChiralOp → ChiralOp := id`
+would be vacuous.  The genuine calling relation is `SyntaxCallStep` in
+`Calling.lean`, where it is proved strongly normalizing and carries explicit
+idempotence witnesses.  Crossing, by contrast, *is* naturally operator-level and
+is defined below. -/
 
 /-- Crossing / dissolution (`◎`) for each chiral operator (`A2`, `A2-MTF`, `R2`). -/
 def cross (sig : CTNSignature) : ChiralOp → CrossingTarget sig
