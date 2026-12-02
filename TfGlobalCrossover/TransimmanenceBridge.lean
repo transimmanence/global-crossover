@@ -142,21 +142,19 @@ def level0LossyInvariantCrossover :
 
 /-! ### A concrete ambiguity: weights `3` and `7`, same Level 1 observation -/
 
-/-- A concrete `CTN` signature with asymmetry weight `3` and horizon `10`. -/
+/-- A concrete `CTN` signature with asymmetry weight `3`. -/
 def ctnThree : CTNSignature where
   Nuance := Unit
   ctn := ()
   asymmetryWeight := fun _ => 3
   asymmetry_pos := by decide
-  saturationHorizon := fun _ _ => 10
 
-/-- A concrete `CTN` signature with asymmetry weight `7` and horizon `20`. -/
+/-- A concrete `CTN` signature with asymmetry weight `7`. -/
 def ctnSeven : CTNSignature where
   Nuance := Unit
   ctn := ()
   asymmetryWeight := fun _ => 7
   asymmetry_pos := by decide
-  saturationHorizon := fun _ _ => 20
 
 /-- A joint whose representation is a `Bool` and whose context is a `Nat`. -/
 def closureJoint : MediatedJoint Bool Nat where
@@ -166,26 +164,29 @@ def closureJoint : MediatedJoint Bool Nat where
   domicile := .vertical 1 0
   coupled := .commit
 
-/-- A form of complexity `3`, below both concrete saturation horizons. -/
+/-- A form of complexity `3`, below both concrete saturation encounters. -/
 def closureForm : SyntaxTerm :=
   .mark (.gap (.atom 1) .tau)
 
-/-- Ex-post bookkeeping for `closureForm` at an arbitrary signature. -/
-def closureBookkeeping (sig : CTNSignature) : ExPostBookkeeping sig where
+/-- Ex-post bookkeeping for `closureForm` at an encountered horizon `cMax`. -/
+def closureBookkeeping (sig : CTNSignature) (cMax : Nat)
+    (hc : sig.ctnScale ≤ cMax) : ExPostBookkeeping sig where
   discharge :=
     { form := closureForm, gap := .atom 1, outcome := .commit }
+  encounteredHorizon := cMax
+  horizon_ge_ctn := hc
 
 /-- The Level 0 package carrying the weight-`3` signature. -/
 def closurePackageThree : Level0Package where
   sig := ctnThree
   joint := closureJoint
-  bookkeeping := closureBookkeeping ctnThree
+  bookkeeping := closureBookkeeping ctnThree 10 (by decide)
 
 /-- The Level 0 package carrying the weight-`7` signature. -/
 def closurePackageSeven : Level0Package where
   sig := ctnSeven
   joint := closureJoint
-  bookkeeping := closureBookkeeping ctnSeven
+  bookkeeping := closureBookkeeping ctnSeven 20 (by decide)
 
 /-- The two packages have different constitutional weights. -/
 theorem closurePackageThree_ne_seven :
@@ -256,10 +257,8 @@ def level0MetaCrossover
     (bk₁ : ExPostBookkeeping sig₁) (bk₂ : ExPostBookkeeping sig₂)
     (hrep : j₁.rep = j₂.rep)
     (hform : bk₁.discharge.form = bk₂.discharge.form)
-    (h₁ : bk₁.discharge.form.complexity <
-      sig₁.saturationHorizon sig₁.ctn bk₁.discharge.form.complexity)
-    (h₂ : bk₂.discharge.form.complexity <
-      sig₂.saturationHorizon sig₂.ctn bk₂.discharge.form.complexity) :
+    (h₁ : bk₁.discharge.form.complexity < bk₁.encounteredHorizon)
+    (h₂ : bk₂.discharge.form.complexity < bk₂.encounteredHorizon) :
     MetaCrossover
       (MediatedJoint Bool Nat × ExPostBookkeeping sig₁)
       (MediatedJoint Bool Nat × ExPostBookkeeping sig₂)
@@ -279,10 +278,11 @@ def level0MetaCrossoverConcrete :
   leftInvariant := level0Loss
   rightInvariant := level0Loss
   compatible := by
-    change observeFromJoint closureJoint (closureBookkeeping ctnThree) =
-      observeFromJoint closureJoint (closureBookkeeping ctnSeven)
+    change observeFromJoint closureJoint (closureBookkeeping ctnThree 10 (by decide)) =
+      observeFromJoint closureJoint (closureBookkeeping ctnSeven 20 (by decide))
     exact sub_saturation_ambiguity closureJoint closureJoint
-      (closureBookkeeping ctnThree) (closureBookkeeping ctnSeven)
+      (closureBookkeeping ctnThree 10 (by decide))
+      (closureBookkeeping ctnSeven 20 (by decide))
       rfl rfl (by decide) (by decide)
 
 /-! ## 2. Uncommitted reduction as a lossy invariant crossover -/

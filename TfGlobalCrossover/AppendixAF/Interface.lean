@@ -157,19 +157,23 @@ theorem interface_discrete_order_matters (t : SyntaxTerm) :
     SyntaxTerm.mark (.excise t) ≠ SyntaxTerm.excise (.mark t) :=
   mixed_chiral_noncommutative t
 
-/-- A form is *sifted* by a signature when its complexity has reached the
-signature's indexed saturation horizon. -/
-def Sifted (sig : CTNSignature) (t : SyntaxTerm) : Prop :=
-  sig.saturationHorizon sig.ctn t.complexity ≤ t.complexity
+/-- A bookkeeping record is *sifted* when its discharged form has reached or passed the
+encountered saturation horizon. -/
+def Sifted {sig : CTNSignature} (bk : ExPostBookkeeping sig) : Prop :=
+  bk.encounteredHorizon ≤ bk.discharge.form.complexity
 
 /-- Sifted forms are recorded as self-determined, not `CTN`-carried. -/
-theorem sifted_regime {sig : CTNSignature} {t : SyntaxTerm} (h : Sifted sig t) :
-    (ExPostBookkeeping.regime
-      ({ discharge := { form := t, gap := .atom 0, outcome := .commit } } :
-        ExPostBookkeeping sig)) = .selfDetermined := by
-  have hnot : ¬ t.complexity < sig.saturationHorizon sig.ctn t.complexity :=
+theorem sifted_regime {sig : CTNSignature} {bk : ExPostBookkeeping sig}
+    (h : Sifted bk) : bk.regime = .selfDetermined := by
+  have hnot : ¬ bk.discharge.form.complexity < bk.encounteredHorizon :=
     Nat.not_lt_of_ge h
   simp [ExPostBookkeeping.regime, hnot]
+
+/-- Once sifted, no directed expansion can drop back below the encountered saturation floor. -/
+theorem sifted_floor_preserved {sig : CTNSignature} {bk : ExPostBookkeeping sig}
+    (h : Sifted bk) {t' : SyntaxTerm} (hexp : ExpandsStar bk.discharge.form t') :
+    bk.encounteredHorizon ≤ t'.complexity :=
+  bk.selfDetermined_floor_under_expansion (sifted_regime h) hexp
 
 end Transimmanence.AppendixAF
 

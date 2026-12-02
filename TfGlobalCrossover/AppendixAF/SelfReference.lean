@@ -47,17 +47,39 @@ feedback-control loop (a signed/gained correction toward a fixed point).  Instea
   productive step, so it *fails to be* the loop.  The **boxed realization** of that
   failure is the next re-entry (`reenter d t` contains `t` as a proper subterm under
   a fresh `—`), packaged as a named `BoxedFailure` / `PhaseShift`.
+
+### Conventions and deliberate asymmetries
+
+Three consequences of the definitions are worth keeping in view.  They are recorded
+here and exercised in `Examples.lean`:
+
+* **Seam association.** `reenterCell` places the fresh gap *outside* the old seam
+  (`GapIndex.comp d.gap c.seam`) so that `Expands.composeGap` closes `bridge_gap`.
+  The primitive `CoupledCell` actions in `Commitment.lean` instead place it *inside*
+  (`GapIndex.comp c.seam g`).  Only the `GapIndex` tree shape differs; all weight-level
+  results are insensitive to the association (`reenterCell_seam_weight`).
+* **Cancellation.** Syntax-level `reenter` dissolves the outcome operator on `.cancel`
+  (`reenter_cancel`), whereas `reenterCell` foregrounds the continuous partner
+  (`.diff`, matching `CoupledCell.cancelDiscrete`).  Thus `bridge_coded` covers
+  `.commit` and `.transform`, while `.cancel` is handled by `bridge_cancel`, which
+  lands on the cell's `encode` rather than its `selfCode`.
+* **Trace anchoring.** `feedbackTrace` preserves the anchor already carried by the
+  incoming trace (`feedbackTrace_hasTauLeaf`).  Starting from `.horizon .unmarked`
+  yields a self-contextualizing but ɔ-anchored trace; τ-anchored re-entry must start
+  from a τ-bearing trace.
 -/
 
 /-!
 ### 12.1 The core loop on `SyntaxTerm`
 -/
 
-/-- The chiral operator a TRF outcome contributes to the self-code. -/
-def TRFOutcome.selfOp : TRFOutcome → ChiralOp
-  | .commit    => .mark
-  | .transform => .diff
-  | .cancel    => .excise
+/-- The chiral operator a TRF outcome contributes to the self-code (`commit` marks with
+`¬`, `transform` differentiates with `~`, while `cancel` dissolves the outer operator
+rather than introducing an MTF excision `∇`). -/
+def TRFOutcome.selfOp : TRFOutcome → Option ChiralOp
+  | .commit    => some .mark
+  | .transform => some .diff
+  | .cancel    => none
 
 namespace ChiralOp
 
@@ -75,6 +97,10 @@ def wrap : ChiralOp → SyntaxTerm → SyntaxTerm
     (op.wrap t).hasPoleLeaf = t.hasPoleLeaf := by
   cases op <;> rfl
 
+@[simp] theorem wrap_hasTauLeaf (op : ChiralOp) (t : SyntaxTerm) :
+    (op.wrap t).hasTauLeaf = t.hasTauLeaf := by
+  cases op <;> rfl
+
 @[simp] theorem wrap_isBarePole (op : ChiralOp) (t : SyntaxTerm) :
     (op.wrap t).isBarePole = false := by
   cases op <;> rfl
@@ -85,17 +111,37 @@ def wrap : ChiralOp → SyntaxTerm → SyntaxTerm
 
 end ChiralOp
 
+/-- Wrap a syntactic term according to a TRF outcome: `commit` marks (`¬`),
+`transform` differentiates (`~`), and `cancel` leaves the mediated core unwrapped. -/
+def TRFOutcome.wrap (o : TRFOutcome) (t : SyntaxTerm) : SyntaxTerm :=
+  match o.selfOp with
+  | some op => op.wrap t
+  | none    => t
+
+@[simp] theorem TRFOutcome.wrap_gapWeight (o : TRFOutcome) (t : SyntaxTerm) :
+    (o.wrap t).gapWeight = t.gapWeight := by
+  cases o <;> rfl
+
+@[simp] theorem TRFOutcome.wrap_hasPoleLeaf (o : TRFOutcome) (t : SyntaxTerm) :
+    (o.wrap t).hasPoleLeaf = t.hasPoleLeaf := by
+  cases o <;> rfl
+
+@[simp] theorem TRFOutcome.wrap_hasTauLeaf (o : TRFOutcome) (t : SyntaxTerm) :
+    (o.wrap t).hasTauLeaf = t.hasTauLeaf := by
+  cases o <;> rfl
+
 /-- Pure gappy re-entry: the discharge's gap becomes the next mediation scar. -/
 def reenterGap {sig : CTNSignature} (d : FiniteDischarge sig) (t : SyntaxTerm) :
     SyntaxTerm :=
   SyntaxTerm.gap d.gap t
 
-/-- Coded self-reference: re-enter the prior self under `—`, wrapped in the
-outcome's chiral operator.  The discharge's resolved `form` is deliberately
-dropped, so the code retains context and outcome but loses content. -/
+/-- Coded self-reference: re-enter the prior self under `—`, wrapped according to the
+outcome (`¬` on `commit`, `~` on `transform`, dissolved bare mediation on `cancel`).
+The discharge's resolved `form` is deliberately dropped, so the code retains context
+and outcome but loses content. -/
 def reenter {sig : CTNSignature} (d : FiniteDischarge sig) (t : SyntaxTerm) :
     SyntaxTerm :=
-  d.outcome.selfOp.wrap (reenterGap d t)
+  d.outcome.wrap (reenterGap d t)
 
 @[simp] theorem reenterGap_gapWeight {sig : CTNSignature} (d : FiniteDischarge sig)
     (t : SyntaxTerm) :
@@ -105,29 +151,92 @@ def reenter {sig : CTNSignature} (d : FiniteDischarge sig) (t : SyntaxTerm) :
     (t : SyntaxTerm) :
     (reenter d t).gapWeight = d.gap.weight + t.gapWeight := by
   unfold reenter reenterGap
-  rw [ChiralOp.wrap_gapWeight]
+  rw [TRFOutcome.wrap_gapWeight]
   rfl
 
 @[simp] theorem reenter_hasPoleLeaf {sig : CTNSignature} (d : FiniteDischarge sig)
     (t : SyntaxTerm) :
     (reenter d t).hasPoleLeaf = t.hasPoleLeaf := by
   unfold reenter reenterGap
-  rw [ChiralOp.wrap_hasPoleLeaf]
+  rw [TRFOutcome.wrap_hasPoleLeaf]
+  rfl
+
+@[simp] theorem reenter_hasTauLeaf {sig : CTNSignature} (d : FiniteDischarge sig)
+    (t : SyntaxTerm) :
+    (reenter d t).hasTauLeaf = t.hasTauLeaf := by
+  unfold reenter reenterGap
+  rw [TRFOutcome.wrap_hasTauLeaf]
   rfl
 
 @[simp] theorem reenter_nonBare {sig : CTNSignature} (d : FiniteDischarge sig)
     (t : SyntaxTerm) :
     (reenter d t).isBarePole = false := by
-  unfold reenter
-  rw [ChiralOp.wrap_isBarePole]
+  rcases d with ⟨f, g, o⟩
+  cases o <;> rfl
 
-@[simp] theorem reenter_nodeCount {sig : CTNSignature} (d : FiniteDischarge sig)
+/-- On `commit`, re-entry marks the fresh mediation with `¬`. -/
+theorem reenter_commit {sig : CTNSignature} (d : FiniteDischarge sig) (t : SyntaxTerm)
+    (h : d.outcome = .commit) :
+    reenter d t = .mark (.gap d.gap t) := by
+  simp [reenter, reenterGap, TRFOutcome.wrap, TRFOutcome.selfOp, ChiralOp.wrap, h]
+
+/-- On `transform`, re-entry differentiates the fresh mediation with `~`. -/
+theorem reenter_transform {sig : CTNSignature} (d : FiniteDischarge sig) (t : SyntaxTerm)
+    (h : d.outcome = .transform) :
+    reenter d t = .diff (.gap d.gap t) := by
+  simp [reenter, reenterGap, TRFOutcome.wrap, TRFOutcome.selfOp, ChiralOp.wrap, h]
+
+/-- On `cancel`, re-entry dissolves the outer operator and keeps only the fresh
+mediation. -/
+theorem reenter_cancel {sig : CTNSignature} (d : FiniteDischarge sig) (t : SyntaxTerm)
+    (h : d.outcome = .cancel) :
+    reenter d t = .gap d.gap t := by
+  simp [reenter, reenterGap, TRFOutcome.wrap, TRFOutcome.selfOp, h]
+
+theorem reenter_nodeCount_strict {sig : CTNSignature} (d : FiniteDischarge sig)
     (t : SyntaxTerm) :
+    t.nodeCount < (reenter d t).nodeCount := by
+  rcases d with ⟨f, g, o⟩
+  cases o <;>
+    simp [reenter, reenterGap, TRFOutcome.wrap, TRFOutcome.selfOp, ChiralOp.wrap,
+      SyntaxTerm.nodeCount] <;>
+    omega
+
+theorem reenter_nodeCount_of_ne_cancel {sig : CTNSignature} (d : FiniteDischarge sig)
+    (t : SyntaxTerm) (h : d.outcome ≠ .cancel) :
     (reenter d t).nodeCount = t.nodeCount + 2 := by
-  unfold reenter reenterGap
-  rw [ChiralOp.wrap_nodeCount]
-  simp [SyntaxTerm.nodeCount]
+  cases ho : d.outcome with
+  | cancel => exact absurd ho h
+  | commit | transform =>
+      simp [reenter, reenterGap, TRFOutcome.wrap, TRFOutcome.selfOp, ChiralOp.wrap,
+        SyntaxTerm.nodeCount, ho]
+      omega
+
+theorem reenter_nodeCount_cancel {sig : CTNSignature} (d : FiniteDischarge sig)
+    (t : SyntaxTerm) (h : d.outcome = .cancel) :
+    (reenter d t).nodeCount = t.nodeCount + 1 := by
+  simp [reenter, reenterGap, TRFOutcome.wrap, TRFOutcome.selfOp, SyntaxTerm.nodeCount, h]
   omega
+
+/-- Re-entry strictly increases definitional complexity (`SyntaxTerm.complexity`). -/
+theorem reenter_strict_complexity {sig : CTNSignature} (d : FiniteDischarge sig)
+    (t : SyntaxTerm) :
+    t.complexity < (reenter d t).complexity := by
+  rcases d with ⟨f, g, o⟩
+  have hpos := GapIndex.weight_pos g
+  cases o <;>
+    simp [reenter, reenterGap, TRFOutcome.wrap, TRFOutcome.selfOp, ChiralOp.wrap,
+      SyntaxTerm.complexity] <;>
+    omega
+
+/-- **Bound flip across self-reference:** once a discharge is `selfDetermined`, its
+encountered saturation horizon acts as a strict lower bound on every re-entry iterate. -/
+theorem selfDetermined_floor_under_reenter {sig : CTNSignature}
+    (bk : ExPostBookkeeping sig) (h : bk.regime = .selfDetermined)
+    (d : FiniteDischarge sig) :
+    bk.encounteredHorizon < (reenter d bk.discharge.form).complexity :=
+  Nat.lt_of_le_of_lt (bk.selfDetermined_lower_bound h).1
+    (reenter_strict_complexity d bk.discharge.form)
 
 /-- **No fixed point:** re-entry always changes the self, because the fresh `—`
 strictly increases its Gap weight. -/
@@ -158,8 +267,8 @@ theorem feedback_gapWeight_strict {sig : CTNSignature}
 theorem feedback_nodeCount_strict {sig : CTNSignature}
     (ds : Nat → FiniteDischarge sig) (n : Nat) (t : SyntaxTerm) :
     (feedback ds n t).nodeCount < (feedback ds (n + 1) t).nodeCount := by
-  rw [feedback_succ, reenter_nodeCount]
-  omega
+  rw [feedback_succ]
+  exact reenter_nodeCount_strict (ds n) (feedback ds n t)
 
 /-- Gap weight is strictly monotone along the stream. -/
 theorem feedback_gapWeight_strict_of_lt {sig : CTNSignature}
@@ -211,6 +320,12 @@ theorem feedbackTrace_depth {sig : CTNSignature} (tr : ExperienceTrace sig)
 @[simp] theorem feedbackTrace_code {sig : CTNSignature} (tr : ExperienceTrace sig)
     (d : FiniteDischarge sig) :
     (feedbackTrace tr d).currentForm = reenter d tr.currentForm := rfl
+
+@[simp] theorem feedbackTrace_hasTauLeaf {sig : CTNSignature} (tr : ExperienceTrace sig)
+    (d : FiniteDischarge sig) :
+    (feedbackTrace tr d).currentForm.hasTauLeaf = tr.currentForm.hasTauLeaf := by
+  rw [feedbackTrace_code]
+  exact reenter_hasTauLeaf d tr.currentForm
 
 theorem feedbackTrace_live {sig : CTNSignature} (tr : ExperienceTrace sig)
     (d : FiniteDischarge sig) :
@@ -283,7 +398,12 @@ end CoupledCell
 
 /-- Reciprocal re-entry: advance both sides, ratchet/dissolve the discrete side by
 outcome, and place the new gap *outside* the old seam so a single `composeGap`
-closes the bridge. -/
+closes the bridge.  On `.cancel`, dissolving the discrete mark foregrounds the
+continuous partner (`.diff`), matching `CoupledCell.cancelDiscrete`.
+
+The seam association `comp d.gap c.seam` is deliberately opposite to the primitive
+`CoupledCell` actions, which use `comp c.seam g`; only the `GapIndex` tree shape
+differs, and `reenterCell_seam_weight` shows that the weights agree. -/
 def reenterCell {sig : CTNSignature} (c : CoupledCell) (d : FiniteDischarge sig) :
     CoupledCell :=
   { c with
@@ -294,7 +414,11 @@ def reenterCell {sig : CTNSignature} (c : CoupledCell) (d : FiniteDischarge sig)
         | .cancel    => c.discreteSide.cancel d.gap
       continuousSide := c.continuousSide.advance d.gap
       seam := GapIndex.comp d.gap c.seam
-      activeOp := d.outcome.selfOp }
+      activeOp :=
+        match d.outcome with
+        | .commit    => .mark
+        | .transform => .diff
+        | .cancel    => .diff }
 
 theorem reenterCell_seam {sig : CTNSignature} (c : CoupledCell)
     (d : FiniteDischarge sig) :
@@ -306,6 +430,22 @@ theorem reenterCell_seam_weight {sig : CTNSignature} (c : CoupledCell)
   rw [reenterCell_seam]
   simp only [GapIndex.weight]
   omega
+
+theorem reenterCell_activeOp {sig : CTNSignature} (c : CoupledCell)
+    (d : FiniteDischarge sig) :
+    (reenterCell c d).activeOp =
+      match d.outcome with
+      | .commit    => .mark
+      | .transform => .diff
+      | .cancel    => .diff := rfl
+
+/-- On `.cancel`, the cell presentation foregrounds the continuous partner, so its
+`selfCode` is differentiated even though the syntax-level `reenter` dissolves the
+outer operator. -/
+theorem reenterCell_cancel_selfCode {sig : CTNSignature} (c : CoupledCell)
+    (d : FiniteDischarge sig) (h : d.outcome = .cancel) :
+    (reenterCell c d).selfCode = SyntaxTerm.diff ((reenterCell c d).encode) := by
+  simp [CoupledCell.selfCode, reenterCell, ChiralOp.wrap, h]
 
 theorem reenterCell_no_return {sig : CTNSignature} (c : CoupledCell)
     (d : FiniteDischarge sig) : reenterCell c d ≠ c := by
@@ -322,16 +462,32 @@ def bridge_gap {sig : CTNSignature} (c : CoupledCell) (d : FiniteDischarge sig) 
   simpa [reenterGap, CoupledCell.encode, reenterCell] using
     (Expands.composeGap d.gap c.seam .tau)
 
-/-- Coded self-reference bridge: the same step, lifted through the outcome operator. -/
-def bridge_coded {sig : CTNSignature} (c : CoupledCell) (d : FiniteDischarge sig) :
+/-- Coded self-reference bridge for non-cancelling outcomes (`commit`, `transform`):
+lifts the composite re-indexing step through the outcome operator. -/
+def bridge_coded {sig : CTNSignature} (c : CoupledCell) (d : FiniteDischarge sig)
+    (h : d.outcome ≠ .cancel) :
     Expands (reenter d c.encode) ((reenterCell c d).selfCode) := by
-  cases h : d.outcome <;>
-    simp only [reenter, reenterGap, TRFOutcome.selfOp, ChiralOp.wrap,
-      CoupledCell.selfCode, reenterCell, h] <;>
-    first
-      | exact Expands.congrMark (bridge_gap c d)
-      | exact Expands.congrDiff (bridge_gap c d)
-      | exact Expands.congrExcise (bridge_gap c d)
+  cases ho : d.outcome with
+  | cancel => exact absurd ho h
+  | commit =>
+      simp only [reenter, reenterGap, TRFOutcome.wrap, TRFOutcome.selfOp,
+        ChiralOp.wrap, CoupledCell.selfCode, reenterCell, ho]
+      exact Expands.congrMark (bridge_gap c d)
+  | transform =>
+      simp only [reenter, reenterGap, TRFOutcome.wrap, TRFOutcome.selfOp,
+        ChiralOp.wrap, CoupledCell.selfCode, reenterCell, ho]
+      exact Expands.congrDiff (bridge_gap c d)
+
+/-- Cancellation dissolves the outer operator on the syntax side while retaining the
+composite-seam mediation to the cell's core encoding.  Because `reenterCell` foregrounds
+`.diff` on cancellation (see `reenterCell_cancel_selfCode`), this bridge necessarily
+targets `encode`, not `selfCode`; the `.commit`/`.transform` cases are handled by
+`bridge_coded`. -/
+def bridge_cancel {sig : CTNSignature} (c : CoupledCell) (d : FiniteDischarge sig)
+    (h : d.outcome = .cancel) :
+    Expands (reenter d c.encode) ((reenterCell c d).encode) := by
+  simp only [reenter, TRFOutcome.wrap, TRFOutcome.selfOp, h]
+  exact bridge_gap c d
 
 /-- Level agreement: both presentations sit at the same Gap weight. -/
 theorem bridge_level {sig : CTNSignature} (c : CoupledCell) (d : FiniteDischarge sig) :
@@ -345,17 +501,16 @@ theorem bridge_live {sig : CTNSignature} (c : CoupledCell) (d : FiniteDischarge 
     (reenter d c.encode).isBarePole = (reenterCell c d).selfCode.isBarePole := by
   simp [reenter_nonBare, CoupledCell.selfCode, ChiralOp.wrap_isBarePole]
 
-/-- **Lossiness:** the two presentations are `≡`-related by `bridge_coded` but are
-never syntactically equal — connection is retained, exact form is not. -/
+/-- **Lossiness:** the two presentations are `≡`-related by `bridge_coded` (or
+`bridge_cancel`) but are never syntactically equal — connection is retained, exact
+form is not. -/
 theorem bridge_not_equal {sig : CTNSignature} (c : CoupledCell)
     (d : FiniteDischarge sig) :
     reenter d c.encode ≠ (reenterCell c d).selfCode := by
   cases h : d.outcome <;>
     intro heq <;>
-    have hn := congrArg SyntaxTerm.nodeCount heq <;>
-    simp [reenter, reenterGap, CoupledCell.encode, CoupledCell.selfCode,
-      reenterCell, TRFOutcome.selfOp, ChiralOp.wrap, SyntaxTerm.nodeCount, h] at hn <;>
-    omega
+    simp [reenter, reenterGap, TRFOutcome.wrap, TRFOutcome.selfOp, ChiralOp.wrap,
+      CoupledCell.encode, CoupledCell.selfCode, reenterCell, h] at heq
 
 /-!
 ### 12.4 The functional self-reference signature
@@ -476,7 +631,7 @@ theorem image_first_is_one_step {p q r s : GapIndex} (img : LoopImage p q r s)
     (ho : d.outcome = .commit) :
     img.first = reenter d .tau := by
   simp [img.shape_first, Awakening.firstTarget, reenter, reenterGap, hg, ho,
-    TRFOutcome.selfOp, ChiralOp.wrap]
+    TRFOutcome.wrap, TRFOutcome.selfOp, ChiralOp.wrap]
 
 /-- **Isomorphism (two steps):** the image's `nested` is the loop's second iterate. -/
 theorem image_nested_is_two_step {p q r s : GapIndex} (img : LoopImage p q r s)
@@ -485,7 +640,7 @@ theorem image_nested_is_two_step {p q r s : GapIndex} (img : LoopImage p q r s)
     (ho : dOuter.outcome = .commit) (hi : dInner.outcome = .commit) :
     img.nested = reenter dOuter (reenter dInner .tau) := by
   simp [img.shape_nested, Awakening.nestedTarget, reenter, reenterGap, hgo, hgi, ho, hi,
-    TRFOutcome.selfOp, ChiralOp.wrap]
+    TRFOutcome.wrap, TRFOutcome.selfOp, ChiralOp.wrap]
 
 /-- The constant Gap level of an image. -/
 def imageLevel {p q r s : GapIndex} (_ : LoopImage p q r s) : Nat :=
@@ -510,17 +665,17 @@ proper subterm under a fresh `—`.  This is the theorem half of the "boxed
 realization" of the failure. -/
 theorem box_contains_image {sig : CTNSignature} (d : FiniteDischarge sig)
     (t : SyntaxTerm) :
-    reenter d t = d.outcome.selfOp.wrap (.gap d.gap t) ∧
+    reenter d t = d.outcome.wrap (.gap d.gap t) ∧
       t.nodeCount < (reenter d t).nodeCount ∧
       t.gapWeight < (reenter d t).gapWeight ∧
       reenter d t ≠ t := by
-  refine ⟨rfl, ?_, ?_, reenter_open d t⟩
-  · rw [reenter_nodeCount]
-    omega
-  · rw [reenter_gapWeight]
-    exact Nat.lt_add_of_pos_left (GapIndex.weight_pos d.gap)
+  refine ⟨rfl, reenter_nodeCount_strict d t, ?_, reenter_open d t⟩
+  rw [reenter_gapWeight]
+  exact Nat.lt_add_of_pos_left (GapIndex.weight_pos d.gap)
 
-/-- The named box: the failure-as-such, enacted as a fresh-gap discharge. -/
+/-- The named box: the failure-as-such, enacted as a fresh-gap discharge.  The `shape`
+field records the `¬`-shaped (`commit`) box; the `.transform` and `.cancel` re-entries
+use `~` or dissolve the wrapper, so they are not mark-boxes. -/
 structure BoxedFailure (p q r s : GapIndex) where
   image    : LoopImage p q r s
   box      : GapIndex
@@ -551,11 +706,14 @@ def boxedFailure {p q r s : GapIndex} (img : LoopImage p q r s) (g : GapIndex) :
 /-- `↺` names the boxed realization of the image's failure to be the loop. -/
 abbrev PhaseShift (p q r s : GapIndex) := BoxedFailure p q r s
 
-/-- The named box is exactly the next re-entry of the image. -/
+/-- The named box is exactly the next re-entry of the image for `.commit` discharges.
+For `.transform` and `.cancel` the re-entry is `~`-shaped or dissolves the wrapper, so
+the mark-shaped box records only the commit case. -/
 theorem phaseShift_is_next_reentry {p q r s : GapIndex} (img : LoopImage p q r s)
     {sig : CTNSignature} (d : FiniteDischarge sig) (ho : d.outcome = .commit) :
     (boxedFailure img d.gap).code = reenter d img.nested := by
-  simp [boxedFailure, reenter, reenterGap, ho, TRFOutcome.selfOp, ChiralOp.wrap]
+  simp [boxedFailure, reenter, reenterGap, ho, TRFOutcome.wrap, TRFOutcome.selfOp,
+    ChiralOp.wrap]
 
 end Transimmanence.AppendixAF
 

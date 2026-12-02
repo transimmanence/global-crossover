@@ -114,13 +114,12 @@ theorem toyRun_polar_fold {sig : CTNSignature} (k : ToyKernel)
 
 /-! ### `CTN`-saturation at the Level 1 interface -/
 
-/-- A concrete signature whose horizon is the fixed complexity `8`. -/
+/-- A concrete signature whose `CTN` baseline asymmetry scale is `8`. -/
 def toySig : CTNSignature where
   Nuance := Nat
-  ctn := 0
+  ctn := 7
   asymmetryWeight := fun n => n + 1
-  asymmetry_pos := Nat.zero_lt_succ 0
-  saturationHorizon := fun _ _ => 8
+  asymmetry_pos := Nat.zero_lt_succ _
 
 /-- A finite chain of `n` marks over `τ`, with complexity `n + 1`. -/
 def markChain : Nat → SyntaxTerm
@@ -134,19 +133,23 @@ theorem markChain_complexity (n : Nat) : (markChain n).complexity = n + 1 := by
       simp [markChain, SyntaxTerm.complexity, ih]
       omega
 
-/-- *Ex post* bookkeeping for the toy signature. -/
+/-- *Ex post* bookkeeping for the toy signature at its `CTN` saturation encounter `8`. -/
 def toyBookkeeping (t : SyntaxTerm) : ExPostBookkeeping toySig where
-  discharge := { form := t, gap := .atom 0, outcome := .commit }
+  discharge          := { form := t, gap := .atom 0, outcome := .commit }
+  encounteredHorizon := toySig.ctnScale
+  horizon_ge_ctn     := Nat.le_refl _
 
 /-- Below the horizon the toy signature is `CTN`-carried. -/
 theorem toy_regime_below :
     (toyBookkeeping (markChain 2)).regime = .ctnCarried := by
-  simp [toyBookkeeping, ExPostBookkeeping.regime, toySig, markChain_complexity]
+  simp [toyBookkeeping, ExPostBookkeeping.regime, toySig, CTNSignature.ctnScale,
+    markChain_complexity]
 
 /-- At the horizon the toy signature is self-determined. -/
 theorem toy_regime_at_horizon :
     (toyBookkeeping (markChain 7)).regime = .selfDetermined := by
-  simp [toyBookkeeping, ExPostBookkeeping.regime, toySig, markChain_complexity]
+  simp [toyBookkeeping, ExPostBookkeeping.regime, toySig, CTNSignature.ctnScale,
+    markChain_complexity]
 
 /-- The vertical Level 0 ↔ Level 1 joint carrying the toy kernel. -/
 def toyJoint (k : ToyKernel) : MediatedJoint Nat Nat where

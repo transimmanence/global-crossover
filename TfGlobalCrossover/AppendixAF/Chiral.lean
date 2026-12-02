@@ -34,7 +34,9 @@ as reference horizons.
 
 /-- Contingent Twisted Nuance (`CTN`): an abstract interior asymmetry signature
 parameterizing a given TLO (`L_c`). Why `CTN` has its specific value cannot be
-derived from within `L_c`. -/
+derived from within `L_c`.  Crucially, `CTNSignature` stores **no** pre-computed
+`C_max` threshold table: saturation horizons are encountered *ex post* per
+resolution rather than consulted in advance (`Discharge.lean`). -/
 structure CTNSignature where
   Nuance : Type
   ctn : Nuance
@@ -42,8 +44,13 @@ structure CTNSignature where
   signature observable *ex post* in continuous cancellations (`R2`) and saturation. -/
   asymmetryWeight : Nuance → Nat
   asymmetry_pos : 0 < asymmetryWeight ctn
-  /-- Ex-post complexity horizon, indexed by the signature and observed complexity. -/
-  saturationHorizon : Nuance → Nat → Nat
+
+/-- The baseline `CTN` asymmetry scale of a signature (`asymmetryWeight ctn`). -/
+def CTNSignature.ctnScale (sig : CTNSignature) : Nat :=
+  sig.asymmetryWeight sig.ctn
+
+theorem CTNSignature.ctnScale_pos (sig : CTNSignature) : 0 < sig.ctnScale :=
+  sig.asymmetry_pos
 
 /-- The two co-defined interior horizon poles orienting discrete and continuous
 operations without functioning as external substances. -/

@@ -58,12 +58,6 @@ theorem expands_pos_gapWeight {t₁ t₂ : SyntaxTerm} (h : Expands t₁ t₂) :
   | indivPlenum idx =>
     change 0 < idx.weight + 0
     simpa using GapIndex.weight_pos idx
-  | mtfIndivUnmarked idx =>
-    change 0 < idx.weight + 0
-    simpa using GapIndex.weight_pos idx
-  | stfIndivPlenum idx =>
-    change 0 < idx.weight + 0
-    simpa using GapIndex.weight_pos idx
   | indivDiff idx =>
     change 0 < idx.weight + 0
     simpa using GapIndex.weight_pos idx
@@ -98,8 +92,6 @@ theorem expands_target_nonBare {t₁ t₂ : SyntaxTerm}
   | mtfIndivTau _ => rfl
   | indivUnmarked _ => rfl
   | indivPlenum _ => rfl
-  | mtfIndivUnmarked _ => rfl
-  | stfIndivPlenum _ => rfl
   | indivDiff _ => rfl
   | transduceMarkToDiff _ _ => rfl
   | transduceExciseToDiff _ _ => rfl
@@ -176,8 +168,6 @@ theorem expands_preserves_pole_connection {t₁ t₂ : SyntaxTerm}
   | mtfIndivTau _ => rfl
   | indivUnmarked _ => rfl
   | indivPlenum _ => rfl
-  | mtfIndivUnmarked _ => rfl
-  | stfIndivPlenum _ => rfl
   | indivDiff _ => rfl
   | transduceMarkToDiff _ _ => simpa [SyntaxTerm.hasPoleLeaf] using hc
   | transduceExciseToDiff _ _ => simpa [SyntaxTerm.hasPoleLeaf] using hc
@@ -257,6 +247,34 @@ structure IrreducibleTriunion (Rep Ctx : Type) where
   contextConsistent : nonEmptyCtx = joint.ctx
   gapConsistent : joint.gap = triunion.joint.gap
 
+/-- **Context Anchoring (Axioms A3, A3-MTF, R3):** a term is anchored in `τ`
+either directly (`hasTauLeaf`) or as a mediated co-specification derived from `τ`.
+This separates genuinely `τ`-grounded syntax from floating discrete marks such as
+`¬(ɔ)`. -/
+def ContextAnchored (t : SyntaxTerm) : Prop :=
+  t.hasTauLeaf = true ∨ Nonempty (ExpandsStarNonempty .tau t)
+
+theorem ContextAnchored.of_tauLeaf {t : SyntaxTerm} (h : t.hasTauLeaf = true) :
+    ContextAnchored t :=
+  Or.inl h
+
+theorem ContextAnchored.of_expansion {t : SyntaxTerm}
+    (h : ExpandsStarNonempty .tau t) : ContextAnchored t :=
+  Or.inr ⟨h⟩
+
+/-- The central self-reference derivation target is directly `τ`-anchored and
+satisfies `R3` (`allDiffTauAnchored`). -/
+theorem derive_central_self_ref_tauAnchored (a b : GapIndex) :
+    (SyntaxTerm.mark (.gap (.comp a b) .tau)).hasTauLeaf = true ∧
+    (SyntaxTerm.mark (.gap (.comp a b) .tau)).allDiffTauAnchored = true :=
+  ⟨rfl, rfl⟩
+
+/-- `indivDiff` yields a `τ`-anchored, `R3`-valid continuous modulation. -/
+theorem derive_diff_individuation_r3 (idx : GapIndex) :
+    (SyntaxTerm.diff (.gap idx .tau)).hasTauLeaf = true ∧
+    (SyntaxTerm.diff (.gap idx .tau)).allDiffTauAnchored = true :=
+  ⟨rfl, rfl⟩
+
 /-- **Involution Boundary Condition (`τ ≡ ɔ`):**
 Simultaneous absence of all articulation: no discrete distinctions (`¬`, `∇`), no
 continuous differentiation (`~`), and no Gaps (`—`).  `isBarePole` is the correct
@@ -285,37 +303,50 @@ theorem allAbsent_iff_isBarePole {env : SyntaxTerm} :
     AllAbsent env ↔ env.isBarePole = true :=
   ⟨fun h => h.bare, fun h => ⟨h⟩⟩
 
-/-- Involution (`τ ≡ ɔ`) is admissible *only* when `AllAbsent env` holds. -/
-inductive InvolutionEquiv (env : SyntaxTerm) : SyntaxTerm → SyntaxTerm → Type where
-  | tauToUnmarked : AllAbsent env → InvolutionEquiv env .tau .unmarked
-  | unmarkedToTau : AllAbsent env → InvolutionEquiv env .unmarked .tau
+/-- Simultaneous absence of all articulation (`¬`, `∇`, `~`, `—`) across every active
+term in an ambient configuration `ctx`. -/
+def AllAbsentIn (ctx : List SyntaxTerm) : Prop :=
+  ∀ t ∈ ctx, AllAbsent t
 
-/-- Every admissible involutive rewrite certifies that the ambient term is
+/-- Involution (`τ ≡ ɔ`) is admissible for a configuration `ctx` *only* when every
+term in `ctx` is articulation-free (`AllAbsentIn ctx`) and the involuted pole itself
+belongs to `ctx`.  Unlike an unlinked ambient parameter, `ctx` cannot hide an active
+mark or Gap outside the witness. -/
+inductive InvolutionEquiv (ctx : List SyntaxTerm) : SyntaxTerm → SyntaxTerm → Type where
+  | tauToUnmarked : AllAbsentIn ctx → .tau ∈ ctx → InvolutionEquiv ctx .tau .unmarked
+  | unmarkedToTau : AllAbsentIn ctx → .unmarked ∈ ctx → InvolutionEquiv ctx .unmarked .tau
+
+/-- Every admissible involutive rewrite certifies that every term in `ctx` is
 articulation-free. -/
-theorem InvolutionEquiv.env_bare {env t₁ t₂ : SyntaxTerm}
-    (h : InvolutionEquiv env t₁ t₂) : env.isBarePole = true := by
+theorem InvolutionEquiv.ctx_bare {ctx : List SyntaxTerm} {t₁ t₂ : SyntaxTerm}
+    (h : InvolutionEquiv ctx t₁ t₂) : ∀ t ∈ ctx, t.isBarePole = true := by
   cases h with
-  | tauToUnmarked ha | unmarkedToTau ha => exact ha.bare
+  | tauToUnmarked ha _ | unmarkedToTau ha _ =>
+      intro t ht
+      exact (ha t ht).bare
 
-/-- Removing only a subset of distinctions or Gaps does not permit Involution:
-any remaining mark (`0 < env.markCount`) or Gap (`0 < env.gapWeight`) blocks `τ ≡ ɔ`. -/
-def partial_removal_blocks_involution_mark {env : SyntaxTerm}
-    (hm : 0 < env.markCount) (h : InvolutionEquiv env .tau .unmarked) : Empty :=
+/-- Removing only a subset of distinctions or Gaps from `ctx` does not permit
+Involution: any term in `ctx` with a remaining mark (`0 < t.markCount`) or Gap
+(`0 < t.gapWeight`) blocks `τ ≡ ɔ`. -/
+def partial_removal_blocks_involution_mark {ctx : List SyntaxTerm} {t : SyntaxTerm}
+    (ht : t ∈ ctx) (hm : 0 < t.markCount)
+    (h : InvolutionEquiv ctx .tau .unmarked) : Empty :=
   match h with
-  | .tauToUnmarked ha => False.elim (Nat.ne_of_gt hm ha.markCount_zero)
+  | .tauToUnmarked ha _ => False.elim (Nat.ne_of_gt hm (ha t ht).markCount_zero)
 
-def partial_removal_blocks_involution_gap {env : SyntaxTerm}
-    (hg : 0 < env.gapWeight) (h : InvolutionEquiv env .tau .unmarked) : Empty :=
+def partial_removal_blocks_involution_gap {ctx : List SyntaxTerm} {t : SyntaxTerm}
+    (ht : t ∈ ctx) (hg : 0 < t.gapWeight)
+    (h : InvolutionEquiv ctx .tau .unmarked) : Empty :=
   match h with
-  | .tauToUnmarked ha => False.elim (Nat.ne_of_gt hg ha.gapWeight_zero)
+  | .tauToUnmarked ha _ => False.elim (Nat.ne_of_gt hg (ha t ht).gapWeight_zero)
 
-/-- Any residual articulation—in particular a live `~`—blocks Involution.  This is
-precisely the case the old numeric gate let through, since `~τ` has zero `markCount`
-and zero `gapWeight`. -/
-def partial_removal_blocks_involution_articulation {env : SyntaxTerm}
-    (hb : env.isBarePole = false) (h : InvolutionEquiv env .tau .unmarked) : Empty :=
+/-- Any residual articulation anywhere in `ctx`—in particular a live `~`—blocks
+Involution. -/
+def partial_removal_blocks_involution_articulation {ctx : List SyntaxTerm}
+    {t : SyntaxTerm} (ht : t ∈ ctx) (hb : t.isBarePole = false)
+    (h : InvolutionEquiv ctx .tau .unmarked) : Empty :=
   match h with
-  | .tauToUnmarked ha => False.elim (by cases ha.bare.symm.trans hb)
+  | .tauToUnmarked ha _ => False.elim (by cases (ha t ht).bare.symm.trans hb)
 
 /-- `~τ` is not articulation-free. -/
 theorem diff_tau_not_allAbsent : ¬ AllAbsent (SyntaxTerm.diff .tau) := by
@@ -323,10 +354,11 @@ theorem diff_tau_not_allAbsent : ¬ AllAbsent (SyntaxTerm.diff .tau) := by
   have hb := h.bare
   simp [SyntaxTerm.isBarePole] at hb
 
-/-- Consequently a live differentiation cannot license `τ ≡ ɔ`. -/
-def diff_tau_blocks_involution
-    (h : InvolutionEquiv (SyntaxTerm.diff .tau) .tau .unmarked) : Empty :=
-  partial_removal_blocks_involution_articulation (by rfl) h
+/-- Consequently a live differentiation anywhere in `ctx` blocks `τ ≡ ɔ`. -/
+def diff_tau_blocks_involution {ctx : List SyntaxTerm}
+    (ht : SyntaxTerm.diff .tau ∈ ctx)
+    (h : InvolutionEquiv ctx .tau .unmarked) : Empty :=
+  partial_removal_blocks_involution_articulation ht (by rfl) h
 
 theorem involution_blocked_by_mark_gap (a : GapIndex) :
     (SyntaxTerm.mark (.gap a .unmarked)).isBarePole = false := rfl
@@ -357,6 +389,13 @@ def star_expansion_blocks_all_absent
       have hpos : 0 < t₂.gapWeight :=
         Nat.lt_of_lt_of_le (expands_pos_gapWeight s) (info_preservation rest)
       False.elim (Nat.ne_of_gt hpos absent.gapWeight_zero)
+
+/-- Any non-empty expansion target present in `ctx` blocks involution on `ctx`. -/
+def expansion_in_ctx_blocks_involution {ctx : List SyntaxTerm}
+    {t₁ t₂ : SyntaxTerm} (ht : t₂ ∈ ctx) (hexp : ExpandsStarNonempty t₁ t₂)
+    (hinv : InvolutionEquiv ctx .tau .unmarked) : Empty :=
+  match hinv with
+  | .tauToUnmarked ha _ => star_expansion_blocks_all_absent hexp (ha t₂ ht)
 
 
 

@@ -45,7 +45,7 @@ def observeFromJoint {sig : CTNSignature} {Rep Ctx : Type}
   complexity := bk.discharge.form.complexity
   regime     := bk.regime
 
-/-- General sub-saturation ambiguity: below each signature's horizon, distinct
+/-- General sub-saturation ambiguity: below each record's encountered horizon, distinct
 constitutional weights collapse to the same Level 1 regime. -/
 theorem sub_saturation_ambiguity
     {Rep Ctx : Type} {sig₁ sig₂ : CTNSignature}
@@ -53,95 +53,95 @@ theorem sub_saturation_ambiguity
     (bk₁ : ExPostBookkeeping sig₁) (bk₂ : ExPostBookkeeping sig₂)
     (hrep : j₁.rep = j₂.rep)
     (hform : bk₁.discharge.form = bk₂.discharge.form)
-    (h₁ : bk₁.discharge.form.complexity <
-      sig₁.saturationHorizon sig₁.ctn bk₁.discharge.form.complexity)
-    (h₂ : bk₂.discharge.form.complexity <
-      sig₂.saturationHorizon sig₂.ctn bk₂.discharge.form.complexity) :
+    (h₁ : bk₁.discharge.form.complexity < bk₁.encounteredHorizon)
+    (h₂ : bk₂.discharge.form.complexity < bk₂.encounteredHorizon) :
     observeFromJoint j₁ bk₁ = observeFromJoint j₂ bk₂ := by
   have hc : bk₁.discharge.form.complexity = bk₂.discharge.form.complexity :=
     congrArg SyntaxTerm.complexity hform
   rw [hc] at h₁
   simp [observeFromJoint, ExPostBookkeeping.regime, hrep, hc, h₁, h₂]
 
-/-- Sweep a list of test forms through one joint into a list of Level 1 observations. -/
+/-- Whenever a form stays strictly below both signatures' `CTN` baseline scales, its
+Level 1 observation is independent of the signature regardless of encountered horizons. -/
+theorem sub_ctnScale_ambiguity
+    {Rep Ctx : Type} {sig₁ sig₂ : CTNSignature}
+    (j₁ : MediatedJoint Rep Ctx) (j₂ : MediatedJoint Rep Ctx)
+    (bk₁ : ExPostBookkeeping sig₁) (bk₂ : ExPostBookkeeping sig₂)
+    (hrep : j₁.rep = j₂.rep)
+    (hform : bk₁.discharge.form = bk₂.discharge.form)
+    (h₁ : bk₁.discharge.form.complexity < sig₁.ctnScale)
+    (h₂ : bk₂.discharge.form.complexity < sig₂.ctnScale) :
+    observeFromJoint j₁ bk₁ = observeFromJoint j₂ bk₂ :=
+  sub_saturation_ambiguity j₁ j₂ bk₁ bk₂ hrep hform
+    (Nat.lt_of_lt_of_le h₁ bk₁.horizon_ge_ctn)
+    (Nat.lt_of_lt_of_le h₂ bk₂.horizon_ge_ctn)
+
+/-- Sweep a list of *ex post* bookkeeping records through one joint into Level 1
+observations. -/
 def observeSweep {sig : CTNSignature} {Rep Ctx : Type}
-    (j : MediatedJoint Rep Ctx) (forms : List SyntaxTerm) :
+    (j : MediatedJoint Rep Ctx) (bks : List (ExPostBookkeeping sig)) :
     List (Level1Observation Rep) :=
-  forms.map fun form =>
-    observeFromJoint j
-      ({ discharge :=
-          { form := form, gap := .atom 0, outcome := .commit } } :
-        ExPostBookkeeping sig)
+  bks.map (observeFromJoint j)
 
-/-- A finite suite cannot distinguish two signatures that agree on every probed
-complexity, even when their raw asymmetry weights differ. -/
-theorem representational_finite_sweep_non_uniqueness
-    {Rep Ctx : Type} (j : MediatedJoint Rep Ctx) :
-    ∃ sig₁ sig₂ : CTNSignature,
-      sig₁.asymmetryWeight sig₁.ctn ≠ sig₂.asymmetryWeight sig₂.ctn ∧
-      ∀ forms : List SyntaxTerm,
-        observeSweep (sig := sig₁) j forms =
-        observeSweep (sig := sig₂) j forms := by
-  let sig₁ : CTNSignature :=
-      { Nuance := Nat × Nat, ctn := (3, 7), asymmetryWeight := Prod.fst,
-        asymmetry_pos := by decide,
-        saturationHorizon := fun nuance _ => nuance.1 + nuance.2 }
-  let sig₂ : CTNSignature :=
-      { Nuance := Nat × Nat, ctn := (7, 3), asymmetryWeight := Prod.fst,
-        asymmetry_pos := by decide,
-        saturationHorizon := fun nuance _ => nuance.1 + nuance.2 }
-  refine ⟨sig₁, sig₂, ?_, ?_⟩
-  · decide
-  · intro forms
-    induction forms with
-    | nil => rfl
-    | cons form rest ih =>
-        simp [observeSweep, observeFromJoint, ExPostBookkeeping.regime, sig₁, sig₂]
-
-/-- Even without a hidden nuance payload, distinct asymmetry signatures cannot be
-distinguished by a finite sweep whose forms all lie below both horizon lower bounds. -/
+/-- Distinct asymmetry signatures cannot be distinguished by any finite sweep whose
+discharged forms all lie strictly below both `CTN` baseline scales. -/
 theorem representational_bounded_sweep_ambiguity
     {Rep Ctx : Type} {sig₁ sig₂ : CTNSignature}
-    (j : MediatedJoint Rep Ctx) (forms : List SyntaxTerm)
+    (j : MediatedJoint Rep Ctx)
+    (bks₁ : List (ExPostBookkeeping sig₁)) (bks₂ : List (ExPostBookkeeping sig₂))
     (hweight : sig₁.asymmetryWeight sig₁.ctn ≠ sig₂.asymmetryWeight sig₂.ctn)
-    (h₁ h₂ : Nat)
-    (hlower₁ : ∀ complexity, h₁ ≤ sig₁.saturationHorizon sig₁.ctn complexity)
-    (hlower₂ : ∀ complexity, h₂ ≤ sig₂.saturationHorizon sig₂.ctn complexity)
-    (hbelow : ∀ form ∈ forms, form.complexity < min h₁ h₂) :
+    (hforms : bks₁.map (fun bk => bk.discharge.form) =
+      bks₂.map (fun bk => bk.discharge.form))
+    (hbelow₁ : ∀ bk ∈ bks₁, bk.discharge.form.complexity < sig₁.ctnScale)
+    (hbelow₂ : ∀ bk ∈ bks₂, bk.discharge.form.complexity < sig₂.ctnScale) :
     sig₁.asymmetryWeight sig₁.ctn ≠ sig₂.asymmetryWeight sig₂.ctn ∧
-      observeSweep (sig := sig₁) j forms =
-      observeSweep (sig := sig₂) j forms := by
+      observeSweep j bks₁ = observeSweep j bks₂ := by
   refine ⟨hweight, ?_⟩
-  induction forms with
-  | nil => rfl
-  | cons form rest ih =>
-      have hform := hbelow form (by simp)
-      have hform₁ : form.complexity <
-          sig₁.saturationHorizon sig₁.ctn form.complexity :=
-        Nat.lt_of_lt_of_le (Nat.lt_min.mp hform).1 (hlower₁ form.complexity)
-      have hform₂ : form.complexity <
-          sig₂.saturationHorizon sig₂.ctn form.complexity :=
-        Nat.lt_of_lt_of_le (Nat.lt_min.mp hform).2 (hlower₂ form.complexity)
-      have hrest : ∀ f ∈ rest, f.complexity < min h₁ h₂ := by
-        intro f hf
-        exact hbelow f (by simp [hf])
-      have hhead := sub_saturation_ambiguity
-        j j
-        ({ discharge := { form := form, gap := .atom 0, outcome := .commit } } :
-          ExPostBookkeeping sig₁)
-        ({ discharge := { form := form, gap := .atom 0, outcome := .commit } } :
-          ExPostBookkeeping sig₂)
-        rfl rfl hform₁ hform₂
-      change
-        observeFromJoint j
-          ({ discharge := { form := form, gap := .atom 0, outcome := .commit } } :
-            ExPostBookkeeping sig₁) ::
-          observeSweep (sig := sig₁) j rest =
-        observeFromJoint j
-          ({ discharge := { form := form, gap := .atom 0, outcome := .commit } } :
-            ExPostBookkeeping sig₂) ::
-          observeSweep (sig := sig₂) j rest
-      rw [hhead, ih hrest]
+  induction bks₁ generalizing bks₂ with
+  | nil =>
+      cases bks₂ with
+      | nil => rfl
+      | cons _ _ => simp at hforms
+  | cons bk₁ rest₁ ih =>
+      cases bks₂ with
+      | nil => simp at hforms
+      | cons bk₂ rest₂ =>
+          simp only [List.map_cons, List.cons.injEq] at hforms
+          have hhead := sub_ctnScale_ambiguity j j bk₁ bk₂ rfl hforms.1
+            (hbelow₁ bk₁ (by simp)) (hbelow₂ bk₂ (by simp))
+          have htail := ih rest₂ hforms.2
+            (fun bk hbk => hbelow₁ bk (by simp [hbk]))
+            (fun bk hbk => hbelow₂ bk (by simp [hbk]))
+          change observeFromJoint j bk₁ :: observeSweep j rest₁ =
+            observeFromJoint j bk₂ :: observeSweep j rest₂
+          rw [hhead, htail]
+
+/-- **Ex-post separability at saturation:** unlike a decoupled threshold, `asymmetryWeight`
+genuinely registers at saturation.  When `sig₁.ctnScale < sig₂.ctnScale`, a discharge of
+complexity `sig₁.ctnScale` can saturate `sig₁` (`.selfDetermined`) while remaining
+`.ctnCarried` under `sig₂`, yielding distinct `Level1Observation`s. -/
+theorem above_scale_saturation_separable
+    {Rep Ctx : Type} (j : MediatedJoint Rep Ctx)
+    {sig₁ sig₂ : CTNSignature} (hlt : sig₁.ctnScale < sig₂.ctnScale)
+    (form : SyntaxTerm) (hform : form.complexity = sig₁.ctnScale) :
+    let bk₁ : ExPostBookkeeping sig₁ :=
+      { discharge := { form := form, gap := .atom 0, outcome := .commit },
+        encounteredHorizon := sig₁.ctnScale,
+        horizon_ge_ctn := Nat.le_refl _ }
+    let bk₂ : ExPostBookkeeping sig₂ :=
+      { discharge := { form := form, gap := .atom 0, outcome := .commit },
+        encounteredHorizon := sig₂.ctnScale,
+        horizon_ge_ctn := Nat.le_refl _ }
+    observeFromJoint j bk₁ ≠ observeFromJoint j bk₂ := by
+  intro bk₁ bk₂ h
+  have hreg := congrArg Level1Observation.regime h
+  change bk₁.regime = bk₂.regime at hreg
+  have hr₁ : bk₁.regime = .selfDetermined := by
+    simp [bk₁, ExPostBookkeeping.regime, hform]
+  have hr₂ : bk₂.regime = .ctnCarried := by
+    simp [bk₂, ExPostBookkeeping.regime, hform, hlt]
+  rw [hr₁, hr₂] at hreg
+  cases hreg
 
 /-- **Theorem (Representational Closure / Non-Reconstructibility of `CTN`):**
 Two TLO signatures with strictly different constitutional asymmetry weights (`3 ≠ 7`)
@@ -155,12 +155,10 @@ theorem representational_closure_non_uniqueness :
       observeFromJoint j₁ bk₁ = observeFromJoint j₂ bk₂ := by
   let sig₁ : CTNSignature :=
     { Nuance := Unit, ctn := (), asymmetryWeight := fun _ => 3,
-      asymmetry_pos := by decide,
-      saturationHorizon := fun _ _ => 3 + 7 }
+      asymmetry_pos := by decide }
   let sig₂ : CTNSignature :=
     { Nuance := Unit, ctn := (), asymmetryWeight := fun _ => 7,
-      asymmetry_pos := by decide,
-      saturationHorizon := fun _ _ => 7 + 13 }
+      asymmetry_pos := by decide }
   let form : SyntaxTerm := .mark (.gap (.atom 1) .tau)
   let j₁ : MediatedJoint Bool Nat :=
     { rep := true, ctx := 0, gap := .atom 1, domicile := .vertical 1 0,
@@ -169,9 +167,13 @@ theorem representational_closure_non_uniqueness :
     { rep := true, ctx := 0, gap := .atom 1, domicile := .vertical 1 0,
       coupled := .commit }
   let bk₁ : ExPostBookkeeping sig₁ :=
-    { discharge := { form := form, gap := .atom 1, outcome := .commit } }
+    { discharge := { form := form, gap := .atom 1, outcome := .commit },
+      encounteredHorizon := 10,
+      horizon_ge_ctn := by decide }
   let bk₂ : ExPostBookkeeping sig₂ :=
-    { discharge := { form := form, gap := .atom 1, outcome := .commit } }
+    { discharge := { form := form, gap := .atom 1, outcome := .commit },
+      encounteredHorizon := 20,
+      horizon_ge_ctn := by decide }
   refine ⟨sig₁, sig₂, j₁, j₂, bk₁, bk₂, ?_, ?_⟩
   · decide
   · rfl

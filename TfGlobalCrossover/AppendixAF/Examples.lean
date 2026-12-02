@@ -39,10 +39,9 @@ section Examples
 
 def sampleCTN : CTNSignature where
   Nuance := Nat
-  ctn := 42
+  ctn := 10
   asymmetryWeight := fun n => n + 1
   asymmetry_pos := Nat.zero_lt_succ _
-  saturationHorizon := fun n _ => (n + 1) - 32
 
 def g₁ : GapIndex := .atom 1
 def g₂ : GapIndex := .atom 2
@@ -82,7 +81,9 @@ def sampleForm : SyntaxTerm := .mark (.gap (.comp g₁ g₂) .tau)
 example : sampleForm.complexity = 4 := rfl
 
 example :
-    ({ discharge := { form := sampleForm, gap := g₁, outcome := .commit } :
+    ({ discharge := { form := sampleForm, gap := g₁, outcome := .commit },
+       encounteredHorizon := sampleCTN.ctnScale,
+       horizon_ge_ctn := Nat.le_refl _ :
        ExPostBookkeeping sampleCTN }).regime = .ctnCarried := rfl
 
 example :
@@ -90,8 +91,25 @@ example :
       { discharge :=
         { form := iterMark 20,
           gap := g₁,
-          outcome := .commit } }
+          outcome := .commit },
+        encounteredHorizon := sampleCTN.ctnScale,
+        horizon_ge_ctn := Nat.le_refl _ }
     bk.regime = .selfDetermined := by decide
+
+/-- Once `selfDetermined`, the encountered horizon becomes a permanent lower bound under
+further re-entry. -/
+example :
+    let bk : ExPostBookkeeping sampleCTN :=
+      { discharge :=
+        { form := iterMark 20,
+          gap := g₁,
+          outcome := .commit },
+        encounteredHorizon := sampleCTN.ctnScale,
+        horizon_ge_ctn := Nat.le_refl _ }
+    bk.encounteredHorizon <
+      (reenter ({ form := .tau, gap := g₁, outcome := .commit } : FiniteDischarge sampleCTN)
+        bk.discharge.form).complexity :=
+  selfDetermined_floor_under_reenter _ (by decide) _
 
 /-- Concrete `Awakening` (`↺`) witness and uncommitted `Ax`/`Rx` evaluations. -/
 def sampleAwakening : Awakening g₁ g₂ g₃ g₄ := awaken g₁ g₂ g₃ g₄
@@ -214,6 +232,20 @@ example : Resolves sampleCTN
     (probeTension sampleCoupledCell g₃ .discreteParticle) .commit :=
   probeTension_resolves sampleCTN sampleCoupledCell g₃ .discreteParticle
 
+/-- The same coupled tension also admits `.transform` (and `.cancel`), witnessing TRF
+non-algorithmicity. -/
+example : Resolves sampleCTN
+    (probeTension sampleCoupledCell g₃ .discreteParticle) .transform :=
+  probeTension_resolves sampleCTN sampleCoupledCell g₃ .continuousWave
+
+/-- Transformation on a `DistinctionCell` preserves uncommitted mode while advancing Gap
+history. -/
+example :
+    (stepCell { op := .mark, state := .uncommitted g₁ } .transform g₂).isCommitted =
+      false :=
+  DistinctionCell.stepCell_transform_preserves_isCommitted
+    { op := .mark, state := .uncommitted g₁ } g₂
+
 -- #eval sampleTrace.mediationDepth
 -- #eval polarFold (.fromUnmarked 7)
 -- #eval sampleForm.chiralDual
@@ -229,6 +261,16 @@ def sampleDischarge : FiniteDischarge sampleCTN where
   form := .tau
   gap := g₁
   outcome := .commit
+
+/-- The cancelling discharge used to contrast syntax- and cell-level re-entry. -/
+def sampleCancelDischarge : FiniteDischarge sampleCTN where
+  form := .tau
+  gap := g₁
+  outcome := .cancel
+
+/-- A trace whose current form already carries `τ`. -/
+def sampleTauTrace : ExperienceTrace sampleCTN :=
+  .step (.horizon .unmarked) (.mark (.gap g₁ .tau)) g₁ .commit rfl
 
 /-- The discharge whose gap is the first composite seam. -/
 def sampleFirstDischarge : FiniteDischarge sampleCTN where
@@ -274,17 +316,62 @@ example :
 example :
     (feedbackTrace (.horizon .unmarked) sampleDischarge).mediationDepth = 1 := rfl
 
+/-- Starting from `.horizon .unmarked` gives an ɔ-anchored trace, not a τ-anchored one. -/
+example :
+    (feedbackTrace (.horizon .unmarked) sampleDischarge).currentForm.hasTauLeaf = false := rfl
+
+/-- Starting from a τ-bearing trace, feedback retains the τ anchor. -/
+example :
+    (feedbackTrace sampleTauTrace sampleDischarge).currentForm.hasTauLeaf = true := rfl
+
+/-- Explicitly, the feedback iterate keeps the original `τ` leaf under two `¬`/`—` layers. -/
+example :
+    (feedbackTrace sampleTauTrace sampleDischarge).currentForm =
+      .mark (.gap g₁ (.mark (.gap g₁ .tau))) := rfl
+
 /-- The syntax and coupled presentations are connected by one composite `—` step. -/
 example :
     Expands (reenterGap sampleDischarge sampleCoupledCell.encode)
       ((reenterCell sampleCoupledCell sampleDischarge).encode) :=
   bridge_gap sampleCoupledCell sampleDischarge
 
-/-- The same connection lifts through the outcome operator. -/
+/-- The same connection lifts through the outcome operator for non-cancelling outcomes. -/
 example :
     Expands (reenter sampleDischarge sampleCoupledCell.encode)
       ((reenterCell sampleCoupledCell sampleDischarge).selfCode) :=
-  bridge_coded sampleCoupledCell sampleDischarge
+  bridge_coded sampleCoupledCell sampleDischarge (by decide)
+
+/-- `reenterCell` places the fresh gap outside the old seam, so `composeGap` closes it. -/
+example :
+    (reenterCell sampleCoupledCell sampleDischarge).seam =
+      .comp sampleDischarge.gap sampleCoupledCell.seam := rfl
+
+/-- The primitive coupled actions compose the fresh gap on the right instead. -/
+example :
+    (sampleCoupledCell.commitDiscrete sampleDischarge.gap).seam =
+      .comp sampleCoupledCell.seam sampleDischarge.gap := rfl
+
+/-- Syntax-level cancellation dissolves the outer operator. -/
+example :
+    reenter sampleCancelDischarge sampleCoupledCell.encode =
+      .gap sampleCancelDischarge.gap sampleCoupledCell.encode :=
+  reenter_cancel sampleCancelDischarge sampleCoupledCell.encode rfl
+
+/-- Cell-level cancellation foregrounds `.diff`, so its bridge targets `encode`. -/
+example :
+    Expands (reenter sampleCancelDischarge sampleCoupledCell.encode)
+      ((reenterCell sampleCoupledCell sampleCancelDischarge).encode) :=
+  bridge_cancel sampleCoupledCell sampleCancelDischarge rfl
+
+example :
+    (reenterCell sampleCoupledCell sampleCancelDischarge).selfCode =
+      SyntaxTerm.diff ((reenterCell sampleCoupledCell sampleCancelDischarge).encode) :=
+  reenterCell_cancel_selfCode sampleCoupledCell sampleCancelDischarge rfl
+
+/-- Cancellation dissolves the outer operator without introducing `∇` (`excise`). -/
+example :
+    reenter ({ form := .tau, gap := g₁, outcome := .cancel } : FiniteDischarge sampleCTN)
+      .tau = .gap g₁ .tau := rfl
 
 /-- The two presentations agree on level. -/
 example :
@@ -339,9 +426,19 @@ example :
           (SyntaxTerm.gap g₁ (SyntaxTerm.mark .tau)))))) ≠ SyntaxTerm.mark .tau :=
   mark_diff_roundtrip_not_identity g₁ .tau
 
-/-- A discrete-only term cannot self-contextualize. -/
+/-- A discrete-only term cannot self-contextualize and is not context-anchored in `τ`. -/
 example : ¬ SelfContextualizing (.mark (.excise .unmarked)) :=
   discrete_only_cannot_self_contextualize (by trivial)
+
+example : ¬ ContextAnchored (.mark .unmarked) :=
+  discreteOnly_not_contextAnchored (by trivial)
+
+/-- Involution is admissible on a purely bare configuration containing `τ`. -/
+example : InvolutionEquiv [.tau, .unmarked] .tau .unmarked :=
+  .tauToUnmarked (by
+    intro t ht
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
+    rcases ht with rfl | rfl <;> exact ⟨rfl⟩) (by simp)
 
 /-- The discrete skeleton erases all Gap context. -/
 example : (discreteSkeleton (.mark (.gap g₁ .tau))).gapWeight = 0 :=

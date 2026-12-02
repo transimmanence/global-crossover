@@ -67,7 +67,7 @@ def stepCell (cell : DistinctionCell) (outcome : TRFOutcome) (g : GapIndex) :
   | .uncommitted prev, .commit =>
       { cell with state := .committed (.comp prev g) }
   | .uncommitted prev, .transform =>
-      { cell with state := .committed (.comp prev g) }
+      { cell with state := .uncommitted (.comp prev g) }
   | .uncommitted prev, .cancel =>
       { cell with state := .uncommitted (.comp prev g) }
   | .committed prev, .commit =>
@@ -234,6 +234,14 @@ def gap (cell : DistinctionCell) : GapIndex := cell.state.gap
 
 /-- Whether the cell currently carries a committed mark. -/
 def isCommitted (cell : DistinctionCell) : Bool := cell.state.isCommitted
+
+/-- Unlike `.commit`, `.transform` advances the cell's Gap history while preserving
+its commitment mode, matching `CoupledCell.transduceD2C` / `transduceC2D`. -/
+theorem stepCell_transform_preserves_isCommitted (cell : DistinctionCell) (g : GapIndex) :
+    (stepCell cell .transform g).isCommitted = cell.isCommitted := by
+  cases cell with
+  | mk op state =>
+    cases state <;> rfl
 
 end DistinctionCell
 

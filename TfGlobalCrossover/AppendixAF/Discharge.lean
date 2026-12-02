@@ -93,6 +93,31 @@ theorem finite_discharge_cannot_capture_unbounded
     ∃ n : Nat, d.form.complexity < (traj.proc n).complexity := by
   exact unbounded_trajectory_unbounded traj d.form.complexity
 
+/-- Directed co-specification never decreases definitional complexity. -/
+theorem expands_preserves_complexity {t₁ t₂ : SyntaxTerm} (h : Expands t₁ t₂) :
+    t₁.complexity ≤ t₂.complexity := by
+  induction h with
+  | indivTau _ => exact SyntaxTerm.complexity_pos _
+  | mtfIndivTau _ => exact SyntaxTerm.complexity_pos _
+  | indivUnmarked _ => exact SyntaxTerm.complexity_pos _
+  | indivPlenum _ => exact SyntaxTerm.complexity_pos _
+  | indivDiff _ => exact SyntaxTerm.complexity_pos _
+  | transduceMarkToDiff _ _ => simp [SyntaxTerm.complexity]; omega
+  | transduceExciseToDiff _ _ => simp [SyntaxTerm.complexity]; omega
+  | transduceDiffToMark _ _ => simp [SyntaxTerm.complexity]; omega
+  | transduceDiffToExcise _ _ => simp [SyntaxTerm.complexity]; omega
+  | composeGap _ _ _ => simp [SyntaxTerm.complexity, GapIndex.weight]; omega
+  | congrMark _ ih => simp [SyntaxTerm.complexity]; omega
+  | congrExcise _ ih => simp [SyntaxTerm.complexity]; omega
+  | congrDiff _ ih => simp [SyntaxTerm.complexity]; omega
+  | congrGap _ _ ih => simp [SyntaxTerm.complexity]; omega
+
+theorem expandsStar_preserves_complexity {t₁ t₂ : SyntaxTerm} (h : ExpandsStar t₁ t₂) :
+    t₁.complexity ≤ t₂.complexity := by
+  induction h with
+  | refl _ => exact Nat.le_refl _
+  | step s _ ih => exact Nat.le_trans (expands_preserves_complexity s) ih
+
 /-!
 ### Ex-Post Bookkeeping & Finite Structural Folding
 -/
@@ -104,17 +129,75 @@ inductive SaturationRegime where
   | selfDetermined : SaturationRegime  -- `C_max(CTN, S) ≤ C(S)`: past saturation
   deriving DecidableEq, Repr
 
-/-- Indexed, *ex post* bookkeeping record for a resolved finite discharge. -/
+/-- Indexed, *ex post* bookkeeping record for a resolved finite discharge.
+`encounteredHorizon` (`C_max`) is recorded *in* the encounter rather than read off a
+stored global table on `CTNSignature`, and is bounded below by the local `CTN` baseline
+scale (`sig.ctnScale ≤ encounteredHorizon`). -/
 structure ExPostBookkeeping (sig : CTNSignature) where
-  discharge : FiniteDischarge sig
+  discharge          : FiniteDischarge sig
+  encounteredHorizon : Nat
+  horizon_ge_ctn     : sig.ctnScale ≤ encounteredHorizon
 
 def ExPostBookkeeping.regime {sig : CTNSignature}
     (bk : ExPostBookkeeping sig) : SaturationRegime :=
-  let cMax := sig.saturationHorizon sig.ctn bk.discharge.form.complexity
-  if bk.discharge.form.complexity < cMax then
+  if bk.discharge.form.complexity < bk.encounteredHorizon then
     .ctnCarried
   else
     .selfDetermined
+
+/-- Any resolution whose complexity stays strictly below `sig.ctnScale` is
+automatically `CTN`-carried regardless of which encounter horizon it meets. -/
+theorem ExPostBookkeeping.below_ctnScale_is_ctnCarried {sig : CTNSignature}
+    (bk : ExPostBookkeeping sig)
+    (h : bk.discharge.form.complexity < sig.ctnScale) :
+    bk.regime = .ctnCarried := by
+  have hlt : bk.discharge.form.complexity < bk.encounteredHorizon :=
+    Nat.lt_of_lt_of_le h bk.horizon_ge_ctn
+  simp [ExPostBookkeeping.regime, hlt]
+
+/-- Below saturation (`ctnCarried`), the encountered horizon acts as an upper bound. -/
+theorem ExPostBookkeeping.ctnCarried_upper_bound {sig : CTNSignature}
+    (bk : ExPostBookkeeping sig) (h : bk.regime = .ctnCarried) :
+    bk.discharge.form.complexity < bk.encounteredHorizon := by
+  unfold ExPostBookkeeping.regime at h
+  split at h
+  · assumption
+  · cases h
+
+/-- At or past saturation (`selfDetermined`), `C_max` flips from upper bound to lower
+bound, witnessing that complexity has reached or exceeded `CTN`'s local scale. -/
+theorem ExPostBookkeeping.selfDetermined_lower_bound {sig : CTNSignature}
+    (bk : ExPostBookkeeping sig) (h : bk.regime = .selfDetermined) :
+    bk.encounteredHorizon ≤ bk.discharge.form.complexity ∧
+    sig.ctnScale ≤ bk.discharge.form.complexity := by
+  unfold ExPostBookkeeping.regime at h
+  split at h
+  · cases h
+  · rename_i hnot
+    have hge : bk.encounteredHorizon ≤ bk.discharge.form.complexity := Nat.le_of_not_lt hnot
+    exact ⟨hge, Nat.le_trans bk.horizon_ge_ctn hge⟩
+
+/-- **Upper-to-Lower Bound Flip (§4.1):** once a form is `selfDetermined` at an
+encountered horizon `cMax`, `cMax` remains an irrevocable lower bound across every
+downstream `ExpandsStar` continuation—it can never drop back below `cMax`. -/
+theorem ExPostBookkeeping.selfDetermined_floor_under_expansion {sig : CTNSignature}
+    (bk : ExPostBookkeeping sig) (h : bk.regime = .selfDetermined)
+    {t' : SyntaxTerm} (hexp : ExpandsStar bk.discharge.form t') :
+    bk.encounteredHorizon ≤ t'.complexity :=
+  Nat.le_trans (bk.selfDetermined_lower_bound h).1 (expandsStar_preserves_complexity hexp)
+
+/-- Consequently any downstream bookkeeping at the same encountered horizon remains
+`selfDetermined`. -/
+theorem ExPostBookkeeping.selfDetermined_persists_under_expansion {sig : CTNSignature}
+    (bk : ExPostBookkeeping sig) (h : bk.regime = .selfDetermined)
+    (d' : FiniteDischarge sig) (hexp : ExpandsStar bk.discharge.form d'.form) :
+    ({ discharge := d',
+       encounteredHorizon := bk.encounteredHorizon,
+       horizon_ge_ctn := bk.horizon_ge_ctn } : ExPostBookkeeping sig).regime =
+      .selfDetermined := by
+  have hfloor := bk.selfDetermined_floor_under_expansion h hexp
+  have hnot : ¬ d'.form.complexity < bk.encounteredHorizon := Nat.not_lt_of_ge hfloor
+  simp [ExPostBookkeeping.regime, hnot]
 
 /-- **Finite Structural Folding `(ɔ + s) ↔ (∞ - s)`** (Section 4.2.4):
 Finitely specified constructive state (`ɔ + s`) and dual excisional mirror (`Φ_∞ - s`)

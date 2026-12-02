@@ -93,6 +93,30 @@ theorem fromExpansion_increases_depth {sig : CTNSignature}
   change prev.mediationDepth < prev.mediationDepth + gap.weight
   exact Nat.lt_add_of_pos_right (GapIndex.weight_pos gap)
 
+/-- All terms recorded along a trace (empty for bare horizon traces). -/
+def toCtx {sig : CTNSignature} : ExperienceTrace sig → List SyntaxTerm
+  | .horizon _ => []
+  | .step prev rep _ _ _ => rep :: prev.toCtx
+  | .fromExpansion prev rep _ _ _ => rep :: prev.toCtx
+
+/-- Any trace that has taken at least one mediated `.step` records a non-bare
+representation in its context, blocking `InvolutionEquiv`. -/
+def step_blocks_involution {sig : CTNSignature}
+    (prev : ExperienceTrace sig) (rep : SyntaxTerm) (gap : GapIndex)
+    (outcome : TRFOutcome) (h : rep.isBarePole = false)
+    (hinv : InvolutionEquiv (ExperienceTrace.step prev rep gap outcome h).toCtx .tau .unmarked) :
+    Empty :=
+  partial_removal_blocks_involution_articulation (t := rep) (by simp [toCtx]) h hinv
+
+/-- Any trace that has recorded a non-empty expansion blocks `InvolutionEquiv`. -/
+def fromExpansion_blocks_involution {sig : CTNSignature}
+    (prev : ExperienceTrace sig) (rep : SyntaxTerm) (gap : GapIndex)
+    (outcome : TRFOutcome) (h : ExpandsStarNonempty .tau rep)
+    (hinv : InvolutionEquiv
+      (ExperienceTrace.fromExpansion prev rep gap outcome h).toCtx .tau .unmarked) :
+    Empty :=
+  expansion_in_ctx_blocks_involution (t₂ := rep) (by simp [toCtx]) h hinv
+
 end ExperienceTrace
 
 /-- **Awakening (`↺`)**: Interior phase-shift recognizing both `τ ≡ ¬(—(τ))` and its

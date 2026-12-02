@@ -44,40 +44,71 @@ structure Tension where
   gap        : GapIndex
   deriving DecidableEq, Repr
 
-/-- **Tension Resolution (TRF) relation.**  The three constructors are the three
+/-- **Tension Resolution (TRF) relation.**  The constructors realize the three
 structural outcomes of Section 2.3:
 
-* `commit`    — both sides are articulated and agree: stabilize the distinction.
-* `transform` — both sides are articulated and differ: transduce across the joint.
-* `cancel`    — a side has reached a horizon pole: dissolve toward the horizon.
+* `commit`            — both sides are articulated: stabilize the discrete distinction.
+* `transform`         — both sides are articulated: transduce into the continuous form.
+* `dissolve`          — both sides are articulated: conditionally dissolve to a horizon.
+* `cancelDiscrete` / `cancelContinuous` — a side has already reached a bare horizon pole.
+
+Crucially, when both sides are articulated, `commit`, `transform`, and `dissolve` are
+all structurally admissible for the **same** `Tension`: the outcome is encountered in the
+resolution rather than algorithmically predetermined by `Tension` (`resolves_non_algorithmic`).
 
 The relation is `Type`-valued so distinct resolutions retain their provenance.
 The `sig` index is a phantom signature tag (as with `FiniteDischarge`): it keeps
 resolutions enacted under different signatures from being mixed. -/
 inductive Resolves (sig : CTNSignature) (t : Tension) : TRFOutcome → Type where
   | commit (hd : t.discrete.isBarePole = false)
-           (hc : t.continuous.isBarePole = false)
-           (hsame : t.discrete = t.continuous) :
+           (hc : t.continuous.isBarePole = false) :
       Resolves sig t .commit
   | transform (hd : t.discrete.isBarePole = false)
-              (hc : t.continuous.isBarePole = false)
-              (hne : t.discrete ≠ t.continuous) :
+              (hc : t.continuous.isBarePole = false) :
       Resolves sig t .transform
+  | dissolve (hd : t.discrete.isBarePole = false)
+             (hc : t.continuous.isBarePole = false)
+             (pole : HorizonPole) :
+      Resolves sig t .cancel
   | cancelDiscrete (h : t.discrete.isBarePole = true) :
       Resolves sig t .cancel
   | cancelContinuous (h : t.continuous.isBarePole = true) :
       Resolves sig t .cancel
 
 /-- The `CTN`-indexed finite discharge carried by a resolution (Axiom G1). -/
-def Resolves.toDischarge {sig : CTNSignature} {t : Tension} {o : TRFOutcome}
-    (_h : Resolves sig t o) : FiniteDischarge sig where
-  form    := t.discrete
-  gap     := t.gap
-  outcome := o
+def Resolves.toDischarge {sig : CTNSignature} {t : Tension} {o : TRFOutcome} :
+    Resolves sig t o → FiniteDischarge sig
+  | .commit _ _ =>
+      { form := t.discrete, gap := t.gap, outcome := .commit }
+  | .transform _ _ =>
+      { form := t.continuous, gap := t.gap, outcome := .transform }
+  | .dissolve _ _ .unmarked =>
+      { form := .unmarked, gap := t.gap, outcome := .cancel }
+  | .dissolve _ _ .plenum =>
+      { form := .plenum, gap := t.gap, outcome := .cancel }
+  | .cancelDiscrete _ =>
+      { form := t.discrete, gap := t.gap, outcome := .cancel }
+  | .cancelContinuous _ =>
+      { form := t.continuous, gap := t.gap, outcome := .cancel }
+
+/-- *Ex post* `CTN` bookkeeping attached to a resolved tension at an encountered horizon
+`cMax` (bounded below by `sig.ctnScale`). -/
+def Resolves.toBookkeeping {sig : CTNSignature} {t : Tension} {o : TRFOutcome}
+    (h : Resolves sig t o) (cMax : Nat) (hc : sig.ctnScale ≤ cMax) :
+    ExPostBookkeeping sig where
+  discharge          := h.toDischarge
+  encounteredHorizon := cMax
+  horizon_ge_ctn     := hc
 
 @[simp] theorem Resolves.toDischarge_outcome {sig : CTNSignature} {t : Tension}
     {o : TRFOutcome} (h : Resolves sig t o) :
-    h.toDischarge.outcome = o := rfl
+    h.toDischarge.outcome = o := by
+  cases h with
+  | commit _ _ => rfl
+  | transform _ _ => rfl
+  | dissolve _ _ pole => cases pole <;> rfl
+  | cancelDiscrete _ => rfl
+  | cancelContinuous _ => rfl
 
 theorem Resolves.toDischarge_complexity_pos {sig : CTNSignature} {t : Tension}
     {o : TRFOutcome} (h : Resolves sig t o) :
@@ -96,10 +127,23 @@ theorem resolves_exists (sig : CTNSignature) (t : Tension) :
   | false =>
       cases hc : t.continuous.isBarePole with
       | true => exact ⟨.cancel, ⟨.cancelContinuous hc⟩⟩
-      | false =>
-          by_cases hsame : t.discrete = t.continuous
-          · exact ⟨.commit, ⟨.commit hd hc hsame⟩⟩
-          · exact ⟨.transform, ⟨.transform hd hc hsame⟩⟩
+      | false => exact ⟨.commit, ⟨.commit hd hc⟩⟩
+
+/-- **Non-algorithmicity of the TRF:** any articulated tension admits both `.commit` and
+`.transform` (as well as conditional dissolution `.cancel`), so no deterministic function
+`Tension → TRFOutcome` can predict the resolution outcome in advance. -/
+theorem resolves_non_algorithmic (sig : CTNSignature) :
+    ¬ ∃ f : Tension → TRFOutcome,
+      ∀ (t : Tension) (o : TRFOutcome), Nonempty (Resolves sig t o) → f t = o := by
+  rintro ⟨f, hf⟩
+  let t : Tension :=
+    { discrete := .mark (.gap (.atom 0) .tau),
+      continuous := .diff (.gap (.atom 0) .tau),
+      gap := .atom 0 }
+  have hcommit : f t = .commit := hf t .commit ⟨.commit rfl rfl⟩
+  have htrans  : f t = .transform := hf t .transform ⟨.transform rfl rfl⟩
+  rw [hcommit] at htrans
+  cases htrans
 
 /-!
 ### Probe discharges as resolutions
@@ -109,30 +153,30 @@ is read off the coupled seam, and their hard-coded `dischargeOutcome` is proved
 to be the outcome that `Resolves` records.
 -/
 
-/-- The tension a probe presents to its coupled seam.  The discrete probe presents
-an articulated form on both sides (so it commits); the continuous probe presents
-a continuous and a discrete articulation of the same seam (so it transforms). -/
-def probeTension (cell : CoupledCell) (g : GapIndex) : ProbeMode → Tension
-  | .discreteParticle =>
-      let seam := (cell.commitDiscrete g).seam
-      let form := SyntaxTerm.mark (.gap seam .tau)
-      { discrete := form, continuous := form, gap := seam }
-  | .continuousWave =>
-      let seam := (cell.commitContinuous g).seam
-      { discrete := SyntaxTerm.diff (.gap seam .tau),
-        continuous := SyntaxTerm.mark (.gap seam .tau),
-        gap := seam }
+/-- The coupled tension presented at a seam: the discrete side carries `¬`, the
+continuous side carries `~`, and both share the advanced seam.  Because both probe modes
+present this *same* tension, the probe does not alter the underlying tension; it selects
+which admissible resolution (`commit` vs. `transform`) is enacted. -/
+def probeTension (cell : CoupledCell) (g : GapIndex) (_mode : ProbeMode) : Tension :=
+  let seam := (cell.commitDiscrete g).seam
+  { discrete := SyntaxTerm.mark (.gap seam .tau),
+    continuous := SyntaxTerm.diff (.gap seam .tau),
+    gap := seam }
 
-/-- The discrete probe's tension is exactly the form it discharges. -/
+/-- Both probe modes present the exact same underlying discrete/continuous tension. -/
+theorem probeTension_shared (cell : CoupledCell) (g : GapIndex) :
+    probeTension cell g .discreteParticle = probeTension cell g .continuousWave := rfl
+
+/-- The discrete probe's discrete side is exactly the form it discharges. -/
 theorem probeTension_discreteParticle_form (sig : CTNSignature) (cell : CoupledCell)
     (g : GapIndex) :
     (probeTension cell g .discreteParticle).discrete =
       (measureDischarge sig cell .discreteParticle g).2.form := rfl
 
-/-- The continuous probe's discrete side is exactly the form it discharges. -/
+/-- The continuous probe's continuous side is exactly the form it discharges. -/
 theorem probeTension_continuousWave_form (sig : CTNSignature) (cell : CoupledCell)
     (g : GapIndex) :
-    (probeTension cell g .continuousWave).discrete =
+    (probeTension cell g .continuousWave).continuous =
       (measureDischarge sig cell .continuousWave g).2.form := rfl
 
 /-- The tension's Gap index is the discharged joint. -/
@@ -143,15 +187,14 @@ theorem probeTension_gap (sig : CTNSignature) (cell : CoupledCell) (g : GapIndex
   cases mode <;> rfl
 
 /-- **Probe outcomes are genuine TRF instances.**  A discrete-particle probe
-commits, and a continuous-wave probe transforms, because their tensions satisfy
-the corresponding `Resolves` constructors. -/
+commits, and a continuous-wave probe transforms, as two admissible resolutions of the
+same coupled seam tension. -/
 def probeTension_resolves (sig : CTNSignature) (cell : CoupledCell) (g : GapIndex)
     (mode : ProbeMode) :
     Resolves sig (probeTension cell g mode) mode.dischargeOutcome := by
   cases mode with
-  | discreteParticle => exact .commit rfl rfl rfl
-  | continuousWave =>
-      exact .transform rfl rfl (by intro h; cases h)
+  | discreteParticle => exact .commit rfl rfl
+  | continuousWave   => exact .transform rfl rfl
 
 /-- The discharge emitted by a probe is the discharge carried by its resolution. -/
 theorem probeTension_discharge_form (sig : CTNSignature) (cell : CoupledCell)
@@ -166,7 +209,7 @@ theorem probeTension_toDischarge_isZig (sig : CTNSignature) (cell : CoupledCell)
     (probeTension_resolves sig cell g mode).toDischarge.IsZig := by
   refine ⟨Resolves.toDischarge_complexity_pos _, ?_⟩
   cases mode <;>
-    simp [Resolves.toDischarge, probeTension, SyntaxTerm.gapWeight]
+    simp [probeTension_resolves, Resolves.toDischarge, probeTension, SyntaxTerm.gapWeight]
 
 /-- **Theorem (probe-relative resolution):** the named probe outcome is the one
 enacted by the TRF relation on the probe's tension, and the resolution carries the

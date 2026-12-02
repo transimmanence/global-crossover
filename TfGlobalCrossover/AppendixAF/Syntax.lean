@@ -80,6 +80,35 @@ def hasPoleLeaf : SyntaxTerm → Bool
   | diff t     => t.hasPoleLeaf
   | gap _ t    => t.hasPoleLeaf
 
+/-- Whether the term is strictly anchored in experiential context `τ` (rather than
+merely in the horizon poles `ɔ` or `Φ_∞`). -/
+def hasTauLeaf : SyntaxTerm → Bool
+  | tau        => true
+  | unmarked   => false
+  | plenum     => false
+  | mark t     => t.hasTauLeaf
+  | excise t   => t.hasTauLeaf
+  | diff t     => t.hasTauLeaf
+  | gap _ t    => t.hasTauLeaf
+
+theorem hasTauLeaf_implies_hasPoleLeaf (t : SyntaxTerm) (h : t.hasTauLeaf = true) :
+    t.hasPoleLeaf = true := by
+  induction t with
+  | tau => rfl
+  | unmarked | plenum => cases h
+  | mark _ ih | excise _ ih | diff _ ih | gap _ _ ih => exact ih h
+
+/-- **Axiom R3 structural predicate:** every continuous differentiation (`~`) inside the
+term modulates a `τ`-anchored subterm (`hasTauLeaf`). -/
+def allDiffTauAnchored : SyntaxTerm → Bool
+  | tau        => true
+  | unmarked   => true
+  | plenum     => true
+  | mark t     => t.allDiffTauAnchored
+  | excise t   => t.allDiffTauAnchored
+  | diff t     => t.hasTauLeaf && t.allDiffTauAnchored
+  | gap _ t    => t.allDiffTauAnchored
+
 /-- Predicate asserting a term contains zero marks (`¬`, `∇`, `~`) and zero Gaps (`—`). -/
 def isBarePole : SyntaxTerm → Bool
   | tau      => true
@@ -142,6 +171,25 @@ theorem chiralDual_preserves_poleLeaf (t : SyntaxTerm) :
   | diff _ ih => simpa [chiralDual, hasPoleLeaf] using ih
   | gap _ _ ih => simpa [chiralDual, hasPoleLeaf] using ih
 
+theorem chiralDual_preserves_tauLeaf (t : SyntaxTerm) :
+    t.chiralDual.hasTauLeaf = t.hasTauLeaf := by
+  induction t with
+  | tau | unmarked | plenum => rfl
+  | mark _ ih => simpa [chiralDual, hasTauLeaf] using ih
+  | excise _ ih => simpa [chiralDual, hasTauLeaf] using ih
+  | diff _ ih => simpa [chiralDual, hasTauLeaf] using ih
+  | gap _ _ ih => simpa [chiralDual, hasTauLeaf] using ih
+
+theorem chiralDual_preserves_allDiffTauAnchored (t : SyntaxTerm) :
+    t.chiralDual.allDiffTauAnchored = t.allDiffTauAnchored := by
+  induction t with
+  | tau | unmarked | plenum => rfl
+  | mark _ ih => simpa [chiralDual, allDiffTauAnchored] using ih
+  | excise _ ih => simpa [chiralDual, allDiffTauAnchored] using ih
+  | diff u ih =>
+      simp [chiralDual, allDiffTauAnchored, chiralDual_preserves_tauLeaf, ih]
+  | gap _ _ ih => simpa [chiralDual, allDiffTauAnchored] using ih
+
 end SyntaxTerm
 
 /-- **Single-step directed, context-expanding rewrite (`≡` read left-to-right).**
@@ -157,10 +205,6 @@ inductive Expands : SyntaxTerm → SyntaxTerm → Type where
       Expands .unmarked (.gap idx .tau)
   | indivPlenum (idx : GapIndex) :
       Expands .plenum (.gap idx .tau)
-  | mtfIndivUnmarked (idx : GapIndex) :
-      Expands .unmarked (.excise (.gap idx .tau))
-  | stfIndivPlenum (idx : GapIndex) :
-      Expands .plenum (.mark (.gap idx .tau))
   /-- Individuation of the continuous root `~` through a fresh mediation scar. -/
   | indivDiff (idx : GapIndex) :
       Expands .tau (.diff (.gap idx .tau))
@@ -213,10 +257,15 @@ def individuation_stf (a b : GapIndex) : IndividuationSTF a b where
   tauSide      := .indivTau a
   unmarkedSide := .indivUnmarked b
 
-/-- **Chiral MTF Mirror of Individuation** (Section 3.2): `ɔ ≡ ∇(—_idx(τ))`. -/
-def individuation_mtf_mirror (idx : GapIndex) :
-    Expands .unmarked (.excise (.gap idx .tau)) :=
-  .mtfIndivUnmarked idx
+/-- **The Paired Individuation Equation (MTF)** (Section 3.2):
+`τ ≡ ∇(—_a(Φ_∞)) ∧ Φ_∞ ≡ —_b(τ)` as the chiral dual of `IndividuationSTF`. -/
+structure IndividuationMTF (a b : GapIndex) where
+  tauSide    : Expands .tau (.excise (.gap a .plenum))
+  plenumSide : Expands .plenum (.gap b .tau)
+
+def individuation_mtf (a b : GapIndex) : IndividuationMTF a b where
+  tauSide    := .mtfIndivTau a
+  plenumSide := .indivPlenum b
 
 /-- **Intermediate Step of Central Formula Derivation** (Section 3.2):
 1. `τ → ¬(—_a(ɔ))`
@@ -323,12 +372,6 @@ theorem expands_preserves_weight {t₁ t₂ : SyntaxTerm} (h : Expands t₁ t₂
   | indivPlenum idx =>
     change 0 ≤ idx.weight + 0
     exact Nat.zero_le _
-  | mtfIndivUnmarked idx =>
-    change 0 ≤ idx.weight + 0
-    exact Nat.zero_le _
-  | stfIndivPlenum idx =>
-    change 0 ≤ idx.weight + 0
-    exact Nat.zero_le _
   | indivDiff idx =>
     change 0 ≤ idx.weight + 0
     exact Nat.zero_le _
@@ -364,8 +407,6 @@ def Expands.dual {t₁ t₂ : SyntaxTerm} (h : Expands t₁ t₂) :
   | .mtfIndivTau idx       => .indivTau idx
   | .indivUnmarked idx     => .indivPlenum idx
   | .indivPlenum idx       => .indivUnmarked idx
-  | .mtfIndivUnmarked idx  => .stfIndivPlenum idx
-  | .stfIndivPlenum idx    => .mtfIndivUnmarked idx
   | .indivDiff idx         => .indivDiff idx
   | .transduceMarkToDiff idx t   => .transduceExciseToDiff idx t.chiralDual
   | .transduceExciseToDiff idx t => .transduceMarkToDiff idx t.chiralDual
@@ -426,8 +467,6 @@ theorem expands_preserves_markCount {t₁ t₂ : SyntaxTerm}
   | mtfIndivTau _ => simp [SyntaxTerm.markCount]
   | indivUnmarked _ => simp [SyntaxTerm.markCount]
   | indivPlenum _ => simp [SyntaxTerm.markCount]
-  | mtfIndivUnmarked _ => simp [SyntaxTerm.markCount]
-  | stfIndivPlenum _ => simp [SyntaxTerm.markCount]
   | indivDiff _ => simp [SyntaxTerm.markCount]
   | transduceMarkToDiff _ _ => simp [SyntaxTerm.markCount]
   | transduceExciseToDiff _ _ => simp [SyntaxTerm.markCount]
