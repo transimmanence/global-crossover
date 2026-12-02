@@ -19,6 +19,7 @@ public import TfGlobalCrossover.AppendixAF.Resolution
 public import TfGlobalCrossover.AppendixAF.DelayedChoice
 public import TfGlobalCrossover.AppendixAF.Experience
 public import TfGlobalCrossover.AppendixAF.Closure
+public import TfGlobalCrossover.AppendixAF.SelfReference
 
 -- Preserve the previous module-wide linter setting from the monolithic file.
 set_option linter.unnecessarySimpa false
@@ -215,6 +216,98 @@ example : Resolves sampleCTN
 -- #eval sampleForm.chiralDual
 -- #eval evalUncommitted (.mark (.mark (.cross (.excise (.excise .plenum)))))
 -- #eval commitCell { op := .mark, state := .committed g₁ } g₂
+
+/-!
+### Functional self-reference witnesses
+-/
+
+/-- A concrete finite discharge used to drive the feedback loop. -/
+def sampleDischarge : FiniteDischarge sampleCTN where
+  form := .tau
+  gap := g₁
+  outcome := .commit
+
+/-- The discharge whose gap is the first composite seam. -/
+def sampleFirstDischarge : FiniteDischarge sampleCTN where
+  form := .tau
+  gap := .comp g₁ g₂
+  outcome := .commit
+
+/-- The inner discharge of the nested two-step image. -/
+def sampleInnerDischarge : FiniteDischarge sampleCTN where
+  form := .tau
+  gap := .comp g₃ g₄
+  outcome := .commit
+
+/-- One coded re-entry: the prior `τ` is re-embedded under a fresh `—`, marked by `¬`. -/
+example : reenter sampleDischarge .tau = .mark (.gap g₁ .tau) := rfl
+
+/-- Re-entry strictly raises the Gap level. -/
+example : (reenter sampleDischarge .tau).gapWeight = 1 := rfl
+
+/-- The loop has no fixed point. -/
+example : reenter sampleDischarge .tau ≠ .tau :=
+  reenter_open sampleDischarge .tau
+
+/-- The first feedback iterate is strictly below the second. -/
+example :
+    (feedback (fun _ => sampleDischarge) 0 .tau).gapWeight <
+      (feedback (fun _ => sampleDischarge) 1 .tau).gapWeight :=
+  feedback_gapWeight_strict (fun _ => sampleDischarge) 0 .tau
+
+/-- Syntactic size also grows strictly along feedback. -/
+example :
+    (feedback (fun _ => sampleDischarge) 0 .tau).nodeCount <
+      (feedback (fun _ => sampleDischarge) 1 .tau).nodeCount :=
+  feedback_nodeCount_strict (fun _ => sampleDischarge) 0 .tau
+
+/-- The loop never returns to an earlier level. -/
+example :
+    feedback (fun _ => sampleDischarge) 3 .tau ≠
+      feedback (fun _ => sampleDischarge) 1 .tau :=
+  feedback_no_prior_return (fun _ => sampleDischarge) (by omega) .tau
+
+/-- A feedback step is recorded on the Level 0 trace and strictly deepens it. -/
+example :
+    (feedbackTrace (.horizon .unmarked) sampleDischarge).mediationDepth = 1 := rfl
+
+/-- The syntax and coupled presentations are connected by one composite `—` step. -/
+example :
+    Expands (reenterGap sampleDischarge sampleCoupledCell.encode)
+      ((reenterCell sampleCoupledCell sampleDischarge).encode) :=
+  bridge_gap sampleCoupledCell sampleDischarge
+
+/-- The same connection lifts through the outcome operator. -/
+example :
+    Expands (reenter sampleDischarge sampleCoupledCell.encode)
+      ((reenterCell sampleCoupledCell sampleDischarge).selfCode) :=
+  bridge_coded sampleCoupledCell sampleDischarge
+
+/-- The two presentations agree on level. -/
+example :
+    (syntaxSelfReference sampleCTN).level
+        (reenter sampleDischarge sampleCoupledCell.encode) =
+      (coupledSelfReference sampleCTN).level
+        (reenterCell sampleCoupledCell sampleDischarge) :=
+  syntax_coupled_level_agree sampleCTN sampleCoupledCell sampleDischarge
+
+/-- The frozen image's first form is the loop's first iterate. -/
+example :
+    (loopImage g₁ g₂ g₃ g₄).first = reenter sampleFirstDischarge .tau :=
+  image_first_is_one_step (loopImage g₁ g₂ g₃ g₄) sampleFirstDischarge rfl rfl
+
+/-- The frozen image's nested form is the loop's second iterate. -/
+example :
+    (loopImage g₁ g₂ g₃ g₄).nested =
+      reenter sampleFirstDischarge (reenter sampleInnerDischarge .tau) :=
+  image_nested_is_two_step (loopImage g₁ g₂ g₃ g₄)
+    sampleFirstDischarge sampleInnerDischarge rfl rfl rfl rfl
+
+/-- The boxed realization is exactly the next re-entry of the image. -/
+example :
+    (boxedFailure (loopImage g₁ g₂ g₃ g₄) sampleDischarge.gap).code =
+      reenter sampleDischarge (loopImage g₁ g₂ g₃ g₄).nested :=
+  phaseShift_is_next_reentry (loopImage g₁ g₂ g₃ g₄) sampleDischarge rfl
 
 end Examples
 
