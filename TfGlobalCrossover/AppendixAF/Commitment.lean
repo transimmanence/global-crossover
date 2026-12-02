@@ -26,9 +26,12 @@ In Section 3.4 & 5.1 of *Before Form, Beyond Nothingness*:
   context index (`—_a ∘ —_b := —_c`), yet commitment never strips `—` of its
   conditional capacity to transform or dissolve what it commits.
 
-Together, `{τ (Capacitor), ¬ (Resistor), — (Inductor)}` form a constitutively
-open **alternating-current (AC) circuit** whose non-closure sustains ongoing dynamics
-without presupposing physical time.
+Together, `{τ, ¬, —}` form a constitutively open circuit *metaphor*.  In the formal
+reading adopted here the circuit is a **directed ratchet**, not a periodic AC
+oscillator: commitment advances the composite context index and never returns.  The
+"alternating-current" language of §5.2 is retained only as a metaphor for structural
+tension and inertial mediation; the theorems below establish monotone ratcheting, not
+oscillation.
 -/
 
 /-- Commitment mode of a distinction within an interior discharge. -/
@@ -140,6 +143,15 @@ advance both the seam and *both* sides; `transduceD2C`/`transduceC2D` propagate 
 cross-domain constraint while preserving the commitment mode on each side;
 `cancelDiscrete`/`cancelContinuous` return only the named side to `.uncommitted` while
 still advancing the seam and the partner's history.
+
+This module models a *directed ratchet*, not an AC oscillation.  Every reciprocal action
+strictly deepens the seam and no later seam ever returns to an earlier one
+(see `coupled_non_periodicity`, `coupled_no_prior_return`, and
+`coupled_ratchet_not_oscillation` below).  The "alternating-current ontology" of §5.2
+is a heuristic metaphor for structural tension and inertial mediation; it is **not**
+a claim of periodicity, phase reversal, or a `¬`/`τ` two-phase cycle.  The formal
+content is the monotone ratchet proved here.  We do not build a two-phase state machine,
+because no Level 0 action returns a phase to its starting state.
 -/
 
 namespace CommitmentState
@@ -484,7 +496,8 @@ theorem runCoupled_seam_strict (cell : CoupledCell) (act : CoupledAction)
       exact Nat.lt_of_lt_of_le h₁ (Nat.le_of_lt h₂)
 
 /-- **Theorem (`coupled_non_periodicity`):** Across any non-empty sequence of reciprocal
-actions the shared seam strictly grows and never returns to the starting `GapIndex`. -/
+actions the shared seam strictly grows and never returns to the starting `GapIndex`.
+This is the intended reading of §5.2: a monotone ratchet, not an oscillation. -/
 theorem coupled_non_periodicity (cell : CoupledCell) (act : CoupledAction)
     (rest : List CoupledAction) :
     cell.seam.weight < (runCoupled (stepCoupled cell act) rest).seam.weight ∧
@@ -503,6 +516,20 @@ theorem coupled_no_prior_return (cell : CoupledCell) (pre : List CoupledAction)
     (runCoupled cell (pre ++ act :: post)).seam ≠ (runCoupled cell pre).seam := by
   rw [runCoupled_append]
   exact (coupled_non_periodicity (runCoupled cell pre) act post).2
+
+/-- **Ratchet reading, packaged:** a non-empty action trace strictly deepens the
+seam, never returns to the initial seam, and never returns to *any* earlier prefix.
+There is therefore no period and no oscillation phase to model. -/
+theorem coupled_ratchet_not_oscillation (cell : CoupledCell) (act : CoupledAction)
+    (rest : List CoupledAction) :
+    cell.seam.weight < (runCoupled (stepCoupled cell act) rest).seam.weight ∧
+    (runCoupled (stepCoupled cell act) rest).seam ≠ cell.seam ∧
+    ∀ pre : List CoupledAction,
+      (runCoupled cell (pre ++ act :: rest)).seam ≠ (runCoupled cell pre).seam := by
+  refine ⟨runCoupled_seam_strict cell act rest,
+    (coupled_non_periodicity cell act rest).2, ?_⟩
+  intro pre
+  exact coupled_no_prior_return cell pre act rest
 
 
 end Transimmanence.AppendixAF

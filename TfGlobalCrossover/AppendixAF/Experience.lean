@@ -28,8 +28,9 @@ upgraded with `00-before-form-beyond-nothingness.md`:
   finite, growing **contextual mediation trace** (`ExperienceTrace`):
   - Every layer carries a **representation (`rep : SyntaxTerm`)**, a **distinct Gap
     index (`gap : GapIndex`)**, a **TRF resolution (`outcome : TRFOutcome`)**, and a
-    **constructive witness of non-closure** (`nonClosing : rep ≠ .tau`, or structurally
-    that mediation strictly advances the Gap history).
+    **constructive witness of non-bareness** (`nonBare : rep.isBarePole = false`):
+    the representation is never a flat horizon pole, so mediation strictly advances
+    the Gap history.
 * **Awakening (`↺`)** is modeled constructively as a witness holding simultaneously:
   1. The first-order self-referential expansion `τ ≡ ¬(—_c(τ))`,
   2. The nested expansion `τ ≡ ¬(—_c(¬(—_d(τ))))`, and
@@ -37,7 +38,12 @@ upgraded with `00-before-form-beyond-nothingness.md`:
 -/
 
 /-- Strictly positive, finitely enacted Level 0 experiential context trace (`Ctx_c`),
-realizing the AC resonance of `{τ, ¬, —}` without negative self-reference. -/
+realizing the ratchet/re-entry structure of `{τ, ¬, —}` without negative
+self-reference.
+
+As with `FiniteDischarge`, `sig` is a deliberate phantom signature index: it keeps
+traces enacted under different signatures from being mixed, without storing the
+signature in every layer. -/
 inductive ExperienceTrace (sig : CTNSignature) where
   | horizon : HorizonPole → ExperienceTrace sig
   | step    :

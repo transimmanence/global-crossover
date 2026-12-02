@@ -20,6 +20,9 @@ public import TfGlobalCrossover.AppendixAF.DelayedChoice
 public import TfGlobalCrossover.AppendixAF.Experience
 public import TfGlobalCrossover.AppendixAF.Closure
 public import TfGlobalCrossover.AppendixAF.SelfReference
+public import TfGlobalCrossover.AppendixAF.Interface
+public import TfGlobalCrossover.AppendixAF.Observability
+public import TfGlobalCrossover.AppendixAF.Level1Kernel
 
 -- Preserve the previous module-wide linter setting from the monolithic file.
 set_option linter.unnecessarySimpa false
@@ -308,6 +311,56 @@ example :
     (boxedFailure (loopImage g₁ g₂ g₃ g₄) sampleDischarge.gap).code =
       reenter sampleDischarge (loopImage g₁ g₂ g₃ g₄).nested :=
   phaseShift_is_next_reentry (loopImage g₁ g₂ g₃ g₄) sampleDischarge rfl
+
+/-- A non-empty coupled trace is a ratchet, not an oscillation. -/
+example :
+    (runCoupled sampleCoupledCell [.commitDiscrete g₃]).seam ≠
+      sampleCoupledCell.seam :=
+  (coupled_ratchet_not_oscillation sampleCoupledCell (.commitDiscrete g₃) []).2.1
+
+/-- The `¬ → ~` interface is functionally half-continuous. -/
+example : HalfContinuous (.diff (.gap g₁ (.mark .tau))) :=
+  transduceMarkToDiff_halfContinuous g₁ .tau
+
+/-- The `~ → ¬` interface is discretely anchored. -/
+example : DiscreteAnchored (.mark (.gap g₁ (.diff .tau))) :=
+  transduceDiffToMark_discreteAnchored g₁ .tau
+
+/-- An interface crossing strictly grows the residue. -/
+example :
+    interfaceResidue .tau < interfaceResidue (.diff (.gap g₁ (.mark .tau))) :=
+  interface_residue_strict g₁ .tau
+
+/-- A `¬ → ~ → ¬` round trip is not the identity. -/
+example :
+    (SyntaxTerm.mark
+      (SyntaxTerm.gap g₁
+        (SyntaxTerm.diff (SyntaxTerm.diff
+          (SyntaxTerm.gap g₁ (SyntaxTerm.mark .tau)))))) ≠ SyntaxTerm.mark .tau :=
+  mark_diff_roundtrip_not_identity g₁ .tau
+
+/-- A discrete-only term cannot self-contextualize. -/
+example : ¬ SelfContextualizing (.mark (.excise .unmarked)) :=
+  discrete_only_cannot_self_contextualize (by trivial)
+
+/-- The discrete skeleton erases all Gap context. -/
+example : (discreteSkeleton (.mark (.gap g₁ .tau))).gapWeight = 0 :=
+  discreteSkeleton_gapWeight_zero _
+
+/-- A coded re-entry is never discrete-only. -/
+example : ¬ DiscreteOnly (reenter sampleDischarge .tau) :=
+  reenter_not_discreteOnly sampleDischarge .tau
+
+/-- A two-step finite discharge advances the toy kernel clock by two. -/
+example : (toyRun ⟨0, 0⟩ [sampleDischarge, sampleDischarge]).clock = 2 := rfl
+
+/-- Folding swaps the toy kernel's polar reading. -/
+example : polarFold (toyPolar ⟨3, 0⟩) = .fromPlenum 3 :=
+  toyPolar_fold ⟨3, 0⟩
+
+/-- The toy kernel's `CTN`-saturation regime flips at the horizon. -/
+example : (toyObserve ⟨0, 0⟩ (markChain 2)).regime = .ctnCarried :=
+  toy_regime_below
 
 end Examples
 

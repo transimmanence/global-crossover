@@ -37,7 +37,12 @@ legislation:
 -/
 
 /-- A finitely actualized discharge (`Axiom G1`). Because `form` is an inductive
-finite `SyntaxTerm`, no completed infinity can be passed as an operand. -/
+finite `SyntaxTerm`, no completed infinity can be passed as an operand.
+
+The `sig` parameter is a deliberate **phantom index**: it tags a discharge with the
+constitutional signature under which it was enacted, so discharges from different
+signatures are not silently combined.  No field stores `sig`; the index is purely
+type-level and can be refined later without changing the constructor. -/
 structure FiniteDischarge (sig : CTNSignature) where
   form    : SyntaxTerm
   gap     : GapIndex

@@ -51,7 +51,9 @@ structural outcomes of Section 2.3:
 * `transform` — both sides are articulated and differ: transduce across the joint.
 * `cancel`    — a side has reached a horizon pole: dissolve toward the horizon.
 
-The relation is `Type`-valued so distinct resolutions retain their provenance. -/
+The relation is `Type`-valued so distinct resolutions retain their provenance.
+The `sig` index is a phantom signature tag (as with `FiniteDischarge`): it keeps
+resolutions enacted under different signatures from being mixed. -/
 inductive Resolves (sig : CTNSignature) (t : Tension) : TRFOutcome → Type where
   | commit (hd : t.discrete.isBarePole = false)
            (hc : t.continuous.isBarePole = false)

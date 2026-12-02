@@ -457,7 +457,11 @@ theorem expandsStar_preserves_positive_markCount {t₁ t₂ : SyntaxTerm}
     0 < t₂.markCount := by
   exact Nat.lt_of_lt_of_le hmarks (expandsStar_preserves_markCount h)
 
-/-- Mixed chiral constructors are not additive inverses and do not commute. -/
+/-- Mixed chiral constructors are not additive inverses and do not commute.  This is
+the syntactic witness behind §2.4.4's *asymmetric residues*: the two discrete chiral
+directions cannot be collapsed into a signed cancellation.  `Interface.lean` exports
+it as `interface_discrete_order_matters`, where it grounds the non-symmetric residue
+of the `¬`/`∇` interface. -/
 theorem mixed_chiral_noncommutative (t : SyntaxTerm) :
     SyntaxTerm.mark (.excise t) ≠ SyntaxTerm.excise (.mark t) := by
   intro h

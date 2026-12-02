@@ -20,6 +20,9 @@ public import TfGlobalCrossover.AppendixAF.DelayedChoice
 public import TfGlobalCrossover.AppendixAF.Experience
 public import TfGlobalCrossover.AppendixAF.Closure
 public import TfGlobalCrossover.AppendixAF.SelfReference
+public import TfGlobalCrossover.AppendixAF.Interface
+public import TfGlobalCrossover.AppendixAF.Observability
+public import TfGlobalCrossover.AppendixAF.Level1Kernel
 public import TfGlobalCrossover.AppendixAF.Examples
 
 /-!
