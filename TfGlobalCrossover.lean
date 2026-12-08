@@ -11,6 +11,7 @@ public import TfGlobalCrossover.AutomorphicPeriods
 public import TfGlobalCrossover.BrauerHasseNoetherCrossover
 public import TfGlobalCrossover.CrossoverAdmissibility
 public import TfGlobalCrossover.DomainContrast
+public import TfGlobalCrossover.ExplicitFormulaCrossover
 public import TfGlobalCrossover.GapAggregation
 public import TfGlobalCrossover.GapMediation
 public import TfGlobalCrossover.GaussianTheta
