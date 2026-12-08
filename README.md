@@ -54,6 +54,31 @@ compatible invariants into `Eq`, whereas `AppendixAF`'s context-indexed
 via strict `· < ·` order without forcing `Eq`-closure or linear-algebraic
 structure onto Level 0.
 
+### Finite marks, L1 substitution, and closure-fiats
+
+`HFSCrossover.lean` records the small finite-mark reading of the `L0 ↔ L1`
+seam:
+
+- `HFCode` is a minimal nested-mark tree. Membership is well founded by
+  structural size, giving `HFCode.mem_irrefl` and the finite `K13` statement
+  `HFCode.no_total_holder`: no finite mark tree contains itself, and none
+  contains every mark tree.
+- `extensionalMarkTree` forgets `GapIndex` provenance and the continuous `~`
+  layer while retaining the nested mark shape. `extensionalityCertificate`
+  packages this as a `LossyInvariantCertificate`, the finite-set analogue of
+  `discreteSkeleton_lossy`.
+- `ApproxInterface` exposes an `UnboundedTrajectory` as a finite-precision
+  query `query n`. `no_finite_discharge_captures` says that every single
+  `FiniteDischarge` is eventually outrun by some finite query; the completed
+  stream is never held as one Level 0 value.
+
+This is an LSP-facing statement about finite query interfaces, not a
+model-theoretic derivation of full ZFC inside Level 0. A full ZFC/`ω`/`𝒫(ω)`
+wrapper would remain a local Level 1 closure-fiat: Gödel's second theorem rules
+out a finitary Level 0 certificate of its consistency, which is exactly the
+kind of unguaranteed stipulation the `AppendixAF` account already treats as a
+`CTN`-indexed discharge rather than an external foundation.
+
 ### Equality versus compatibility
 
 The central conceptual distinction is:

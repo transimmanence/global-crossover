@@ -19,6 +19,7 @@ public import TfGlobalCrossover.GlobalCompatibility
 public import TfGlobalCrossover.GlobalCrossover
 public import TfGlobalCrossover.GlobalGap
 public import TfGlobalCrossover.HarderNarasimhanCrossover
+public import TfGlobalCrossover.HFSCrossover
 public import TfGlobalCrossover.HodgeTateAnnihilatorCrossover
 public import TfGlobalCrossover.HodgeTateSandwichCrossover
 public import TfGlobalCrossover.InformationLoss
