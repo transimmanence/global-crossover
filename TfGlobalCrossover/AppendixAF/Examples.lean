@@ -448,6 +448,18 @@ example : (discreteSkeleton (.mark (.gap g₁ .tau))).gapWeight = 0 :=
 example : ¬ DiscreteOnly (reenter sampleDischarge .tau) :=
   reenter_not_discreteOnly sampleDischarge .tau
 
+/-- The flat self-code `¬τ` has no Gap context, so it is not self-contextualizing. -/
+example : ¬ SelfContextualizing (.mark .tau) :=
+  flat_self_reference_not_self_contextualizing
+
+/-- A coded re-entry remains self-contextualizing. -/
+example : SelfContextualizing (reenter sampleDischarge .tau) :=
+  coded_self_reference_self_contextualizing sampleDischarge .tau
+
+/-- A coded re-entry cannot be flattened into the unmediated mark `¬τ`. -/
+example : reenter sampleDischarge .tau ≠ .mark .tau :=
+  coded_self_reference_ne_flat_mark sampleDischarge .tau
+
 /-- A two-step finite discharge advances the toy kernel clock by two. -/
 example : (toyRun ⟨0, 0⟩ [sampleDischarge, sampleDischarge]).clock = 2 := rfl
 

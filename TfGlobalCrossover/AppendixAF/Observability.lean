@@ -175,6 +175,63 @@ theorem reenter_not_discreteOnly {sig : CTNSignature} (d : FiniteDischarge sig)
   have hpos := GapIndex.weight_pos d.gap
   omega
 
+/-!
+### Collapsing versus non-collapsing self-reference
+
+The flat form `¬τ` is the syntactic image of a self-reference that collapses its own
+mediation: it has no `—` layer (`gapWeight = 0`), so it is not `SelfContextualizing`.
+By contrast every coded re-entry inserts a fresh positive Gap, so it stays
+self-contextualizing, cannot be identified with the flat mark, and cannot be contracted
+back to either `¬t` or `τ` by any `ExpandsStar` derivation.  This is the formal
+separation between a paradox that flattens its mediator and a loop that keeps it.
+-/
+
+/-- The flattened self-code `¬τ` carries no Gap context, hence is not
+self-contextualizing. -/
+theorem flat_self_reference_not_self_contextualizing :
+    ¬ SelfContextualizing (.mark .tau) := by
+  simp [SelfContextualizing, SyntaxTerm.gapWeight]
+
+/-- Every coded re-entry is self-contextualizing: the fresh Gap is positive. -/
+theorem coded_self_reference_self_contextualizing {sig : CTNSignature}
+    (d : FiniteDischarge sig) (t : SyntaxTerm) :
+    SelfContextualizing (reenter d t) := by
+  unfold SelfContextualizing
+  rw [reenter_gapWeight]
+  have hpos := GapIndex.weight_pos d.gap
+  omega
+
+/-- A coded re-entry is not the flat mark `¬t`: the fresh Gap adds positive weight. -/
+theorem coded_self_reference_ne_flat_mark {sig : CTNSignature}
+    (d : FiniteDischarge sig) (t : SyntaxTerm) :
+    reenter d t ≠ .mark t := by
+  intro heq
+  have hw := congrArg SyntaxTerm.gapWeight heq
+  rw [reenter_gapWeight] at hw
+  simp [SyntaxTerm.gapWeight] at hw
+  have hpos := GapIndex.weight_pos d.gap
+  omega
+
+/-- Once coded, self-reference cannot contract back to the flat mark `¬t`. -/
+def coded_self_reference_not_contractible_to_flat {sig : CTNSignature}
+    (d : FiniteDischarge sig) (t : SyntaxTerm)
+    (hcon : ExpandsStar (reenter d t) (.mark t)) : Empty := by
+  have hle := info_preservation hcon
+  rw [reenter_gapWeight] at hle
+  simp [SyntaxTerm.gapWeight] at hle
+  have hpos := GapIndex.weight_pos d.gap
+  omega
+
+/-- Once coded, self-reference cannot contract back to the unmediated pole `τ`. -/
+def coded_self_reference_not_contractible_to_tau {sig : CTNSignature}
+    (d : FiniteDischarge sig) (t : SyntaxTerm)
+    (hcon : ExpandsStar (reenter d t) .tau) : Empty := by
+  have hle := info_preservation hcon
+  rw [reenter_gapWeight] at hle
+  simp [SyntaxTerm.gapWeight] at hle
+  have hpos := GapIndex.weight_pos d.gap
+  omega
+
 end Transimmanence.AppendixAF
 
 end
